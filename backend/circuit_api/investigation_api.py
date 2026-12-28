@@ -8,7 +8,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from . import db
+from . import db, limits
+from .identity import Owner
 from .investigation import TIME_LIMIT, Invalid, check_commitment, credit
 from .palindrome_data import REPLICAS
 from .runner import RunnerUnavailable, run_grade
@@ -32,7 +33,7 @@ def provenance(machine, source):
 
 class Session(BaseModel):
     machine: str | None = None
-    session_id: str = Field(min_length=1, max_length=80)
+    session_id: Owner
 
 
 class Test(Session):
@@ -105,16 +106,17 @@ def debrief(machine):
 
 
 @router.get("")
-def read(session_id: str, machine: str | None = None):
+def read(session_id: Owner, machine: str | None = None):
     return state(session_id, machine)
 
 
 def test(request, kind, claim):
     machine = current_machine(request.session_id, request.machine)
     experiment_id, seed = uuid.uuid4().hex, secrets.randbelow(2 ** 31)
-    db.freeze_experiment(experiment_id, request.session_id, machine, kind, request.source, claim, seed)
     try:
-        result = run_grade(dict(challenge_id=ID, model_name=machine, kind=kind, source=request.source, claim=claim, seed=seed), TIME_LIMIT)
+        with limits.turn(request.session_id, "submission"):
+            db.freeze_experiment(experiment_id, request.session_id, machine, kind, request.source, claim, seed)
+            result = run_grade(dict(challenge_id=ID, model_name=machine, kind=kind, source=request.source, claim=claim, seed=seed), TIME_LIMIT)
     except RunnerUnavailable as error:
         db.finish_experiment(experiment_id, "unavailable", {"error": str(error)})
         raise HTTPException(503, str(error)) from error
@@ -174,7 +176,7 @@ A reader who did not run the experiments should answer each question with eviden
 
 
 @router.get("/report")
-def report(session_id: str, machine: str | None = None):
+def report(session_id: Owner, machine: str | None = None):
     s = state(session_id, machine)
     lines = [f"# Investigation of {s['machine']}", "", f"{s['earned_points']} of {s['possible_points']} evidence points."
              + (" The debrief was opened before completion." if s["revealed"] else ""), ""]

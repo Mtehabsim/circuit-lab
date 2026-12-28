@@ -1,6 +1,6 @@
 # Invite-only hosting: code changes
 
-Status: **draft, waiting for approval.** Nothing here has been built.
+Status: **approved and built on 28 December 2026**, on the branch `invite-only-hosting`. Not deployed. The attack and load tests must still pass on the real server before anyone is invited.
 
 ## What this is for
 
@@ -47,7 +47,7 @@ For the sandbox itself, plain Docker shares the server's kernel with learner cod
 
 - Each notebook, run and graded script gets its own container, using gVisor.
 - The container has no network, a read-only file system, a small temporary folder, no special privileges, and limits on memory, processor use, number of processes and output.
-- The image is built from a list of allowed files. It leaves out the challenge files with hidden data, the written solutions, the grader code and the database.
+- The image is built from a list of allowed files. It leaves out the challenge files with hidden data, the written solutions, the code that works out expected answers, the held-out string lengths and the database. `investigation.py` is included, because the workspace uses its rules to check an experiment's design. It holds no answers.
 - Each job receives only its own folder and the models it needs. Models used only for grading are provided only during grading.
 - Jobs currently pass file paths from the server. These must be translated to paths inside the container.
 - Stopping a run must stop the container too. Stopping only the `docker` command would leave it running. Leftover containers are cleaned up at startup.
@@ -107,6 +107,14 @@ Plain Docker can be tested on a Mac once Docker is installed. The gVisor barrier
 
 Google rather than GitHub; one notebook per person; 10 notebooks in total; 30 runs and 10 submissions a minute; streaks left out until the pilot.
 
-## Before starting
+## Decisions made while building
 
-Another tool, probably Codex, was editing the same files on 28 December, and nothing is committed. That work should be finished and saved to a branch first.
+- **Learner results are never unpickled.** Experiment tensors used to come back as a PyTorch file, which can attack the program that opens it. They now come back as plain JSON.
+- **Learner output is filtered.** Only known fields with the expected types are kept, so a script cannot make its result look like a grade.
+- **The startup check starts a real container.** It refuses to go on if that container has network access, a writable image, root, or the server's own kernel, which would mean gVisor is missing.
+- **Containers stop themselves.** Each has its own time limit, in case the server dies before stopping it.
+- **Extra limits:** four jobs at once across the server, with others waiting up to 45 seconds; 1,500 runs and 300 submissions a day per person; output kept for each person's latest 300 runs and all submitted ones. Code is always kept.
+- **A full server never closes a notebook used in the last five minutes.**
+- **Newer work from another device wins** when a page opens. The browser's copy stays available through Undo.
+- **The Jupyter export is hidden when hosted**, because it needs a local copy of CircuitLab.
+- **Bookmarks and opened hints stay in the browser.** Moving them to the account can wait for the pilot.

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import logging
+import os
 import uuid
 import secrets
 from pathlib import Path
@@ -9,32 +11,59 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from starlette.middleware.sessions import SessionMiddleware
+from starlette.staticfiles import StaticFiles
 
-from . import db, investigation_api, kernel
+from . import accounts, db, investigation_api, kernel, limits, sandbox
 from .challenge_store import get_challenge, list_challenges, validate_challenges
 from .foundations import EXERCISES
+from .identity import Gate, Owner, hosted, origin_is_valid
 from .runner import RunnerUnavailable, run_code, run_grade
+
+
+log = logging.getLogger("circuit")
+FRONTEND = sandbox.ROOT / "frontend" / "dist"
+
+
+def ready_to_host() -> None:
+    """Stop here rather than go online half protected."""
+    missing = [name for name in ("CIRCUIT_GOOGLE_CLIENT_ID", "CIRCUIT_GOOGLE_CLIENT_SECRET") if not os.environ.get(name)]
+    if not origin_is_valid():
+        missing.append("CIRCUIT_PUBLIC_URL (the https address people will open, with no path)")
+    if not (FRONTEND / "index.html").is_file():
+        missing.append("the web page (run npm run build in frontend)")
+    if missing:
+        raise RuntimeError("Hosted mode is missing: " + ", ".join(missing))
+    sandbox.check()
+    sandbox.sweep()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.initialize()
     validate_challenges()
+    if hosted():
+        ready_to_host()
     try:
         yield
     finally:
         kernel.shutdown()
 
 
-app = FastAPI(title="Circuit Challenge API", version="0.1.0", lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
-    allow_methods=["GET", "POST", "PUT"],
-    allow_headers=["content-type"],
-)
-
-
+docs = {} if not hosted() else dict(docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Circuit Challenge API", version="0.1.0", lifespan=lifespan, **docs)
+if not hosted():
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+        allow_methods=["GET", "POST", "PUT"],
+        allow_headers=["content-type"],
+    )
+# Holds only the few minutes of state that Google sign-in needs, so a new key at each start is fine.
+app.add_middleware(SessionMiddleware, secret_key=secrets.token_urlsafe(32), session_cookie="circuit-sign-in",
+                   max_age=600, https_only=True, same_site="lax")
+app.add_middleware(Gate)
+app.include_router(accounts.router)
 app.include_router(investigation_api.router)
 
 
@@ -76,23 +105,23 @@ class RunRequest(BaseModel):
     first_line: int = Field(default=1, ge=1, le=100_000)
     document: str | None = Field(default=None, max_length=100_000)
     challenge_id: str = Field(min_length=1, max_length=80)
-    session_id: str = Field(min_length=1, max_length=80)
+    session_id: Owner
     source: str = Field(min_length=1, max_length=100_000)
 
 
 class SubmitRequest(BaseModel):
     run_id: str = Field(min_length=1, max_length=80)
-    session_id: str = Field(min_length=1, max_length=80)
+    session_id: Owner
     milestone_id: str | None = Field(default=None, max_length=80)
 
 
 class DraftRequest(BaseModel):
-    session_id: str = Field(min_length=1, max_length=80)
+    session_id: Owner
     source: str = Field(max_length=100_000)
 
 
 class RevealRequest(BaseModel):
-    session_id: str = Field(min_length=1, max_length=80)
+    session_id: Owner
 
 
 @app.get("/api/health")
@@ -101,7 +130,7 @@ def health() -> dict[str, str]:
 
 
 @app.get("/api/challenges")
-def challenges(session_id: str | None = None) -> list[dict[str, Any]]:
+def challenges(session_id: Owner | None = None) -> list[dict[str, Any]]:
     problems = list_challenges()
     if session_id:
         started = db.started_challenges(session_id)
@@ -161,7 +190,7 @@ def _mission_progress(session_id: str, challenge_data: dict[str, Any]) -> dict[s
 
 
 @app.get("/api/missions/{challenge_id}/progress")
-def mission_progress(challenge_id: str, session_id: str) -> dict[str, Any]:
+def mission_progress(challenge_id: str, session_id: Owner) -> dict[str, Any]:
     item = get_challenge(challenge_id)
     if item is None:
         raise HTTPException(404, "Challenge not found")
@@ -218,21 +247,24 @@ def create_run(request: RunRequest) -> dict[str, Any]:
     if request.challenge_id == investigation_api.ID:
         item["model"]["name"] = investigation_api.current_machine(request.session_id, request.machine)
         options["timeout"] = 60  # Sweeps over many strings and sites are normal here.
-    number = db.create_run(run_id, request.session_id, request.challenge_id, request.source)
     # Blank lines make tracebacks use the line numbers shown in the editor.
     source = "\n" * (request.first_line - 1) + request.source
-    try:
-        if request.notebook:
-            key = notebook_key(request, item)
-            if request.reset:
-                kernel.restart(key)
-            result = kernel.run_cell(key, item, source, **options)
-        else:
-            result = run_code(source, request.challenge_id, item, **options)
-    except RunnerUnavailable as error:
-        result = {"status": "unavailable", "error": str(error), "stdout": "", "stderr": ""}
-    except (ValueError, OSError) as error:
-        result = {"status": "error", "error": str(error), "stdout": "", "stderr": ""}
+    with limits.turn(request.session_id, "run"):
+        number = db.create_run(run_id, request.session_id, request.challenge_id, request.source)
+        try:
+            if request.notebook:
+                key = notebook_key(request, item)
+                if request.reset:
+                    kernel.restart(key)
+                result = kernel.run_cell(key, item, source, **options)
+            else:
+                result = run_code(source, request.challenge_id, item, **options)
+        except RunnerUnavailable as error:
+            result = {"status": "unavailable", "error": str(error), "stdout": "", "stderr": ""}
+        except (ValueError, OSError) as error:
+            log.exception("Run failed")
+            shown = "The run could not start. Try again." if hosted() else str(error)
+            result = {"status": "error", "error": shown, "stdout": "", "stderr": ""}
     if request.notebook:
         result.update(cell=True, cell_number=request.cell_number, document=request.document)
     if request.challenge_id in ("palindrome-machine", investigation_api.ID) and result["status"] != "unavailable":
@@ -242,11 +274,13 @@ def create_run(request: RunRequest) -> dict[str, Any]:
     if item.get("milestones"):
         result["graded_milestone"] = active
     db.finish_run(run_id, result["status"], result)
+    if hosted():
+        db.trim_runs(request.session_id)
     return {"run_id": run_id, "number": number, **result}
 
 
 @app.get("/api/runs/{run_id}")
-def read_run(run_id: str, session_id: str) -> dict[str, Any]:
+def read_run(run_id: str, session_id: Owner) -> dict[str, Any]:
     run = db.get_run(run_id)
     if run is None or run["session_id"] != session_id:
         raise HTTPException(404, "Run not found for this session")
@@ -299,7 +333,8 @@ def submit(request: SubmitRequest) -> dict[str, Any]:
             payload["hidden_dataset"] = []
         if foundation:
             payload.update(seed=secrets.randbelow(2**31), run_result={}, claim={})
-        grade = run_grade(payload)
+        with limits.turn(request.session_id, "submission"):
+            grade = run_grade(payload)
         if grade.get("passed") and milestone_id in ("locate", "falsify"):
             grade["record"] = {"head": claim["head"], "claim": claim}
     except RunnerUnavailable as error:
@@ -321,17 +356,17 @@ def submit(request: SubmitRequest) -> dict[str, Any]:
 
 
 @app.get("/api/sessions/{session_id}/submissions")
-def session_submissions(session_id: str) -> list[dict[str, Any]]:
+def session_submissions(session_id: Owner) -> list[dict[str, Any]]:
     return db.list_submissions(session_id)
 
 
 @app.get("/api/sessions/{session_id}/runs")
-def session_runs(session_id: str, challenge_id: str | None = None, machine: str | None = None) -> list[dict[str, Any]]:
+def session_runs(session_id: Owner, challenge_id: str | None = None, machine: str | None = None) -> list[dict[str, Any]]:
     return db.list_runs(session_id, challenge_id, machine)
 
 
 @app.get("/api/sessions/{session_id}/drafts/{challenge_id}")
-def read_draft(session_id: str, challenge_id: str, machine: str | None = None) -> dict[str, Any]:
+def read_draft(session_id: Owner, challenge_id: str, machine: str | None = None) -> dict[str, Any]:
     if get_challenge(challenge_id) is None:
         raise HTTPException(404, "Challenge not found")
     if challenge_id == investigation_api.ID:
@@ -340,12 +375,17 @@ def read_draft(session_id: str, challenge_id: str, machine: str | None = None) -
 
 
 @app.put("/api/sessions/{session_id}/drafts/{challenge_id}")
-def write_draft(session_id: str, challenge_id: str, request: DraftRequest, machine: str | None = None) -> dict[str, Any]:
+def write_draft(session_id: Owner, challenge_id: str, request: DraftRequest, machine: str | None = None) -> dict[str, Any]:
     if request.session_id != session_id:
         raise HTTPException(403, "Draft session does not match the URL")
     if get_challenge(challenge_id) is None:
         raise HTTPException(404, "Challenge not found")
     if challenge_id == investigation_api.ID:
         challenge_id += ":" + investigation_api.current_machine(session_id, machine)
-    db.save_draft(session_id, challenge_id, request.source)
-    return {"saved": True}
+    saved_at = db.save_draft(session_id, challenge_id, request.source)
+    return {"saved": True, "updated_at": saved_at}
+
+
+# One address for the page and the API. Added last, so it never hides an API route.
+if FRONTEND.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="page")

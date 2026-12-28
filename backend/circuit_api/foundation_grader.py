@@ -1,15 +1,14 @@
 """Independent numeric replay on fresh prompts and function-preserving head permutations."""
 import json
 import random
-import sys
-import tempfile
 from pathlib import Path
 
 import torch
 
 from .foundation_model import VOCAB, load
 from .foundations import EXERCISES
-from .runner import ROOT, _run_bounded, _worker_environment
+from .runner import job_folder, run_learner
+from .sandbox import seen
 
 LESSONS = {
     "read_head": "You returned both tables for a single head. Try A and B separately. In each case the only attention weight is 1, yet the head adds different numbers. In Previous Token you’ll use the first table to compare heads.",
@@ -150,7 +149,7 @@ def grade(payload, path):
     spec = EXERCISES[payload["challenge_id"]]
     name = spec["submission_schema"]["function"]
     rng = random.Random(payload["seed"])
-    batches, expected = [], []
+    batches, expected, models = [], [], []
     for i in range(3):
         order = [rng.sample(range(10),10) for _ in range(2)] if i else None
         checkpoint = Path(path)
@@ -158,15 +157,15 @@ def grade(payload, path):
             checkpoint = checkpoint.with_stem(checkpoint.stem + "-transfer")
         model = load(checkpoint, order)
         tests = list(cases(name, model, rng, i))
-        batches.append(dict(path=str(checkpoint), order=order, args=[args for args,_,_ in tests]))
+        models.append(checkpoint)
+        batches.append(dict(path=seen(checkpoint), order=order, args=[args for args,_,_ in tests]))
         expected.extend((label, target) for _,target,label in tests)
-    with tempfile.TemporaryDirectory() as folder:
+    with job_folder("replay-") as folder:
         root = Path(folder)
         job = dict(source=payload["source"], function=name, batches=batches)
         (root/"calls.json").write_text(json.dumps(job))
         (root/"solution.py").write_text(payload["source"])
-        response = _run_bounded([sys.executable, str(ROOT/"worker/research_entrypoint.py")], 14,
-                                env=_worker_environment(root,Path(path)), cwd=root)
+        response = run_learner("research_entrypoint.py", root, 14, models=tuple(dict.fromkeys(models)))
     error = response.get("failure") or response.get("error")
     answers = response.get("values")
     if not isinstance(answers,list) or len(answers)!=len(expected):

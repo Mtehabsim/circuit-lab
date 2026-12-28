@@ -21,8 +21,26 @@ def connect() -> sqlite3.Connection:
 
 def initialize() -> None:
     with connect() as db:
+        # Reading and saving no longer block each other.
+        db.execute("PRAGMA journal_mode = WAL")
         db.executescript(
             """
+            CREATE TABLE IF NOT EXISTS invites (
+                email TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                subject TEXT NOT NULL UNIQUE,
+                email TEXT NOT NULL,
+                name TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS logins (
+                token_hash TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                expires_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS runs (
                 id TEXT PRIMARY KEY,
                 session_id TEXT NOT NULL,
@@ -107,6 +125,15 @@ def finish_run(run_id: str, status: str, result: dict[str, Any]) -> None:
         db.execute("UPDATE runs SET status = ?, result_json = ? WHERE id = ?", (status, json.dumps(result), run_id))
 
 
+def trim_runs(session_id: str, keep: int = 300) -> None:
+    """Drop the output of a person's oldest runs so one account cannot fill the disk. Their code stays."""
+    with connect() as db:
+        db.execute("UPDATE runs SET result_json = NULL WHERE session_id = ? AND result_json IS NOT NULL AND id NOT IN "
+                   "(SELECT id FROM runs WHERE session_id = ? ORDER BY rowid DESC LIMIT ?) "
+                   "AND id NOT IN (SELECT run_id FROM submissions WHERE session_id = ?)",
+                   (session_id, session_id, keep, session_id))
+
+
 def get_run(run_id: str) -> dict[str, Any] | None:
     with connect() as db:
         row = db.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
@@ -141,13 +168,13 @@ def get_draft(session_id: str, challenge_id: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
-def save_draft(session_id: str, challenge_id: str, source: str) -> None:
+def save_draft(session_id: str, challenge_id: str, source: str) -> str:
     with connect() as db:
-        db.execute(
+        return db.execute(
             "INSERT INTO drafts (session_id, challenge_id, source, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) "
-            "ON CONFLICT(session_id, challenge_id) DO UPDATE SET source = excluded.source, updated_at = CURRENT_TIMESTAMP",
+            "ON CONFLICT(session_id, challenge_id) DO UPDATE SET source = excluded.source, updated_at = CURRENT_TIMESTAMP RETURNING updated_at",
             (session_id, challenge_id, source),
-        )
+        ).fetchone()[0]
 
 
 def save_submission(

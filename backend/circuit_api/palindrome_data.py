@@ -11,7 +11,12 @@ REPLICAS = {
     "machine-c": "201c36305b3ad596893c383f95aee971d25055058750d4aead884aef327651ee",
     "machine-d": "b7319e64e11b3a58717c63bbbdf50c3a7a5fe24276e977fe00c5274830df85a1",
 }
-LENGTHS = {"public": range(3, 7), "development": range(7, 10), "transfer": range(10, 13)}
+LENGTHS = {"public": range(3, 7)}
+try:
+    from .held_out import LENGTHS as _held_out
+    LENGTHS.update(_held_out)
+except ImportError:
+    pass  # Inside the learner sandbox, which leaves that file out.
 
 
 def diagnostic(split: str, seed=720):

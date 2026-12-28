@@ -7,11 +7,11 @@ measures both arms, so no number reported by learner code is ever trusted.
 """
 from __future__ import annotations
 
+import base64
 import json
 import math
 import statistics
 import sys
-import tempfile
 import traceback
 from collections import Counter
 from pathlib import Path
@@ -399,23 +399,58 @@ def outcome(values, predicted, rival):
     return dict(contrast=mean, se=error, interval=[low, high], outcome=result)
 
 
+DTYPES = {str(t): t for t in (torch.bool, torch.int32, torch.int64, torch.float32, torch.float64)}
+
+
+def pack(value):
+    """Turn nested lists, dictionaries and tensors into plain JSON values."""
+    if isinstance(value, torch.Tensor):
+        value = value.detach().cpu().contiguous()
+        return {"tensor": base64.b64encode(value.numpy().tobytes()).decode(), "dtype": str(value.dtype), "shape": list(value.shape)}
+    if isinstance(value, dict):
+        return {"items": {key: pack(x) for key, x in value.items()}}
+    return [pack(x) for x in value] if isinstance(value, (list, tuple)) else value
+
+
+def unpack(value):
+    """Undo pack(). The input comes from learner code, so accept only what pack() can write."""
+    if isinstance(value, list):
+        return [unpack(x) for x in value]
+    if not isinstance(value, dict):
+        return value
+    if set(value) == {"items"}:
+        return {key: unpack(x) for key, x in value["items"].items()}
+    data = bytearray(base64.b64decode(value["tensor"], validate=True))
+    shape = [int(n) for n in value["shape"]]
+    if min(shape, default=0) < 0 or not data:
+        raise ValueError("invalid tensor")
+    return torch.frombuffer(data, dtype=DTYPES[value["dtype"]]).reshape(shape).clone()
+
+
 def collect(source, checkpoint, seed, *, count=TRIALS, repeats=REPEATS, job_kind="trial", texts=None):
     """Run learner code in its own process. Returns recorded arms or predictions."""
-    from .runner import ROOT, _run_bounded, _worker_environment
-    with tempfile.TemporaryDirectory() as folder:
+    from .runner import job_folder, run_learner
+    from .sandbox import seen
+    with job_folder("trials-") as folder:
         job = Path(folder)
         (job / "job.json").write_text(json.dumps(dict(source=source, seed=seed, count=count, repeats=repeats,
                                                       kind=job_kind, texts=texts)))
         (job / "solution.py").write_text(source)
-        env = _worker_environment(job, Path(checkpoint))
-        if job_kind != "trial":
-            env.pop("CIRCUIT_CHECKPOINT")
-        response = _run_bounded([sys.executable, str(ROOT / "worker/investigation_entrypoint.py")], TIME_LIMIT - 15, env=env, cwd=job)
+        # Predictions must come from the string or the numbers alone, so only trials get the machine.
+        machine = dict(models=(Path(checkpoint),), CIRCUIT_CHECKPOINT=seen(checkpoint)) if job_kind == "trial" else {}
+        response = run_learner("investigation_entrypoint.py", job, TIME_LIMIT - 15, limit=48_000_000, **machine)
         if response.get("failure") or response.get("error"):
             raise Invalid(response.get("failure") or response["error"])
         if job_kind != "trial":
             return response["values"]
-        return torch.load(job / "trials.pt", weights_only=True)
+        # Plain text only. A pickle or a file written by the learner's process could attack the grader.
+        try:
+            data = unpack(response["trials"])
+            if not all(isinstance(data[key], list) for key in ("trials", "repeats")) or not isinstance(data["tries"], int):
+                raise ValueError
+            return data
+        except Exception as error:
+            raise Invalid("The experiment did not return its trials. Remove anything that prints results in the platform's own format.") from error
 
 
 @torch.inference_mode()

@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
-import {ArrowRight, ArrowRightLeft, Binary, Bookmark, BookOpen, Box, CheckCircle2, ChevronDown, ChevronRight, CircleDashed, CircleDot, CircleHelp, Eye, Focus, Grid3X3, Layers3, ListFilter, Network, Orbit, ScanLine, Search, Unplug, X} from 'lucide-react'
-import {api,session} from './lab'
+import {ArrowRight, ArrowRightLeft, Binary, Bookmark, BookOpen, Box, CheckCircle2, ChevronDown, ChevronRight, CircleDashed, CircleDot, CircleHelp, Eye, Focus, Grid3X3, Layers3, ListFilter, LogOut, Network, Orbit, ScanLine, Search, Unplug, X} from 'lucide-react'
+import {api} from './lab'
+import {hosted,noAnswer,person,session,signOut} from './session'
 import {Brand,Difficulty} from './Brand'
 import './problems.css'
 
@@ -46,7 +47,7 @@ export default function Problems(){
   const guide=useRef<HTMLDialogElement>(null)
   useEffect(()=>{
     document.title='Problems · CircuitLab'
-    api<Problem[]>('/api/challenges?session_id='+session).then(setItems).catch(()=>setError('Could not load problems. Check the local API and retry.'))
+    api<Problem[]>('/api/challenges?session_id='+session).then(setItems).catch(()=>setError('Could not load problems. '+noAnswer()))
   },[])
   const tabs=['All problems','Foundations','Research']
   const solved=items.filter(p=>p.progress==='Solved').length
@@ -65,6 +66,7 @@ export default function Problems(){
       <button className={tab!=='Bookmarks'?'selected':''} onClick={()=>setTab(tabs[0])}><Grid3X3 size={16}/> Problems</button>
       <button className={tab==='Bookmarks'?'selected':''} onClick={()=>setTab('Bookmarks')}><Bookmark size={16}/> Bookmarks</button>
       <button onClick={()=>guide.current?.showModal()} aria-label="Quick guide"><CircleHelp size={17}/><span>Quick guide</span></button>
+      {person&&<div className="account"><span title={person.email}>{person.name}</span><button onClick={()=>void signOut()} aria-label="Sign out"><LogOut size={16}/><span>Sign out</span></button></div>}
     </div></header>
     <main>
       <section className="catalog-hero">
@@ -119,7 +121,7 @@ export default function Problems(){
           <p>Each Foundations problem has a <b>Learn</b> tab with short experiments you can add to the editor. <b>Python API</b> lists the methods and tensor shapes. Solve the problem to open its <b>Editorial</b> and compare approaches.</p>
           <p>A line starting with <code># %%</code> begins a new cell. <b>Run cell</b> keeps the variables from cells you have already run. <b>Run all fresh</b> clears them and runs everything in order. The journal saves outputs and plots.</p>
           <p><b>Submit</b> replays your code from scratch. Foundations checks functions on new inputs and rearranged heads. The research missions ask you to defend predictions with experiments.</p>
-          <p>Opening a solution early marks it Revealed. Your progress and bookmarks belong to this browser. Only run trusted Python on your machine.</p>
+          <p>Opening a solution early marks it Revealed. {hosted?'Your code and progress are saved to your account. Bookmarks and opened hints stay in this browser. Your code runs in a sealed space with no internet access.':'Your progress and bookmarks belong to this browser. Only run trusted Python on your machine.'}</p>
         </div>
       </dialog>
     </main>

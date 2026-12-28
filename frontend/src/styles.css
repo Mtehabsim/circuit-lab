@@ -206,3 +206,4 @@ a.primary{display:inline-flex;align-items:center;gap:7px;border-radius:6px;font-
   .shell header .brand{font-size:0}
   .shell header .brand svg{margin:0}
 }
+.notice{border-left:3px solid #d99a3d;padding:4px 14px;margin:0 0 14px;color:#33475b;font-size:13px;line-height:1.6}

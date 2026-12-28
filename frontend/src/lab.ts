@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { editor as MonacoEditor } from 'monaco-editor'
+import { noAnswer, session } from './session'
 
-export type Result = {cell?:boolean; execution?:number; cell_number?:number; document?:string; kernel?:string
+export type Result = {notice?:string; cell?:boolean; execution?:number; cell_number?:number; document?:string; kernel?:string
   provenance?:{machine:string; training_seed:number; checkpoint_sha256:string; source_sha256:string}
   status:string; stdout:string; error?:string; stderr?:string; traceback?:string
   graded_milestone?:string; grade?:Grade; submission?:Record<string,unknown>
@@ -22,14 +23,13 @@ export function when(stamp:string){
 export const runName=(r:Entry)=>(r.number?'Run '+r.number+', ':'')+when(r.created_at)
 export type Tool = {name:string;type:string;description:string;example?:string}
 
-export const session = localStorage.getItem('circuit-session') || sessionStorage.getItem('circuit-session') || crypto.randomUUID()
-localStorage.setItem('circuit-session',session)
+export { session }
 export const body = {session_id:session}
 
 export async function api<T>(url:string, data?:object, method='POST'):Promise<T> {
   const res = await fetch(url,data ? {method,headers:{'content-type':'application/json'},body:JSON.stringify(data)} : {})
   const value = await res.json().catch(()=>({}))
-  if(!res.ok) throw Error(typeof value.detail === 'string' ? value.detail : res.status===422 ? 'Check the script length and retry.' : 'The local API did not answer. Check that it is running and retry.')
+  if(!res.ok) throw Error(typeof value.detail === 'string' ? value.detail : res.status===422 ? 'Check the script length and retry.' : noAnswer())
   return value
 }
 
@@ -77,9 +77,13 @@ export function useLab(missionId:string, key:string, machine?:string){
   const runs=(name=machine)=>api<Entry[]>('/api/sessions/'+session+'/runs?challenge_id='+missionId+(name?'&machine='+name:''))
 
   async function load(starterCode:string, isOlderStarter?:(code:string)=>Promise<boolean>){
-    const [saved,list]=await Promise.all([api<{source?:string}>(draft),runs()])
+    const [saved,list]=await Promise.all([api<{source?:string;updated_at?:string}>(draft),runs()])
     const local=localStorage.getItem(key)
-    let draftCode=local ?? saved.source ?? starterCode
+    // Work saved from another device since this browser last synced is the newer copy. Keep the old one for Undo.
+    const synced=localStorage.getItem(key+':synced')
+    const elsewhere=local!=null && saved.source!=null && saved.source!==local && !!synced && (saved.updated_at||'')>synced
+    if(elsewhere){localStorage.setItem(backup,local);setUndo(local)}
+    let draftCode=(elsewhere ? saved.source : local ?? saved.source) ?? starterCode
     if(isOlderStarter && draftCode!==starterCode && await isOlderStarter(draftCode)){
       // An untouched local starter can coexist with edits saved from another tab.
       const remote=saved.source
@@ -93,7 +97,8 @@ export function useLab(missionId:string, key:string, machine?:string){
   useEffect(()=>{
     if(!ready)return
     localStorage.setItem(key,code)
-    const timer=setTimeout(()=>api(draft,{...body,source:code},'PUT').catch(()=>setError('Draft saved in this browser only.')),500)
+    const timer=setTimeout(()=>api<{updated_at?:string}>(draft,{...body,source:code},'PUT')
+      .then(r=>{if(r.updated_at)localStorage.setItem(key+':synced',r.updated_at)}).catch(()=>setError('Draft saved in this browser only.')),500)
     return ()=>clearTimeout(timer)
   },[code,ready,key,draft])
   useEffect(()=>{

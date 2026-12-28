@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, BookOpen, Check, Circle, CircleAlert, Code2, FlaskConical, Info, Lightbulb, Snowflake } from 'lucide-react'
+import { noAnswer } from './session'
 import { api, body, download, session, useLab, type Tool } from './lab'
 import { PythonApi, Reference, Workspace } from './Workspace'
 
@@ -76,7 +77,7 @@ function Investigation({initial,change}:{initial:State;change:(s:State)=>void}){
       setMission(m);setState(s);lab.setEntry(runs.find(r=>r.result))
       if(s.latest_kind==='behavior'){setShown({kind:'behavior'});lab.setPanel('Evidence');setOutputSize(62)}
       else if(s.experiments.length){setShown({kind:'experiment',id:s.experiments[s.experiments.length-1].id});lab.setPanel('Evidence');setOutputSize(62)}
-    }).catch(()=>active&&lab.setError('Cannot load the investigation. Check the local API and reload.'))
+    }).catch(()=>active&&lab.setError('Cannot load the investigation. '+noAnswer()))
     return ()=>{active=false}
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[])

@@ -106,3 +106,8 @@
  .problem-row button{right:0;padding:10px 8px}
  .problem-head{height:34px}
 }
+.account{display:flex;align-items:center;gap:12px;height:100%;padding-left:20px;border-left:1px solid var(--border);font-size:13px;color:#435d55}
+.account>span{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.catalog-bar .account button{margin-left:0;display:flex;align-items:center;gap:6px}
+.catalog-bar:has(.account)>button[aria-label="Quick guide"]{margin-left:auto;font-size:13px}
+@media(max-width:700px){.account{padding-left:0;border:0}.account>span,.account button span{display:none}}

@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from circuit_api.investigation import Invalid, learner_traceback, record_trials
+from circuit_api.investigation import Invalid, learner_traceback, pack, record_trials
 
 
 def definitions(source):
@@ -58,8 +58,7 @@ def main(job):
                                    for value in map(function, job["texts"])]}
             trials, _, tries = record_trials(function, model, random.Random(job["seed"]), job["count"])
             repeats, _, _ = record_trials(function, model, random.Random(job["seed"]), min(job["repeats"], len(trials)))
-        torch.save(dict(trials=trials, repeats=repeats, tries=tries), "trials.pt")
-        return {"saved": len(trials)}
+        return {"trials": pack(dict(trials=trials, repeats=repeats, tries=tries))}
     except NameError as error:
         name = getattr(error, "name", None)
         if name in skipped:

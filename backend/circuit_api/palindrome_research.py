@@ -2,7 +2,6 @@
 import json
 import statistics
 import sys
-import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -10,20 +9,20 @@ import torch
 
 from .palindrome import ALPHABET, load_checkpoint
 from .palindrome_data import diagnostic, families
-from .runner import ROOT, TIME_LIMIT_SECONDS, _run_bounded, _worker_environment
+from .runner import TIME_LIMIT_SECONDS, job_folder, run_learner
+from .sandbox import seen
 
 POINTS = {"discover": 10, "characterize": 15, "locate": 15, "explain": 20, "falsify": 20, "defense": 20}
 
 
 def replay(source, checkpoint, calls, expected):
     """Only function arguments cross the process boundary. Expected values stay here."""
-    with tempfile.TemporaryDirectory() as folder:
+    with job_folder("replay-") as folder:
         job = Path(folder)
         (job / "calls.json").write_text(json.dumps(dict(source=source, calls=calls)))
         (job / "solution.py").write_text(source)
-        response = _run_bounded([sys.executable, str(ROOT / "worker/research_entrypoint.py")],
-                                max(2, TIME_LIMIT_SECONDS - 3),
-                                env=_worker_environment(job, Path(checkpoint)), cwd=job)
+        response = run_learner("research_entrypoint.py", job, max(2, TIME_LIMIT_SECONDS - 3),
+                               models=(Path(checkpoint),), CIRCUIT_CHECKPOINT=seen(checkpoint))
     if response.get("failure") or response.get("error"):
         raise ValueError(response.get("failure") or response["error"])
     values = response.get("values")

@@ -6,6 +6,13 @@ const Guided = lazy(()=>import('./Guided'))
 const Open = lazy(()=>import('./Open'))
 const Practice = lazy(()=>import('./Practice'))
 
+// Signing in leaves the page. Come back to the problem that was open.
+const returnTo=sessionStorage.getItem('return-to')
+if(returnTo!==null){
+  sessionStorage.removeItem('return-to')
+  history.replaceState(null,'','/'+returnTo)
+}
+
 export default function App(){
   const [route,setRoute]=useState(location.hash)
   useEffect(()=>{

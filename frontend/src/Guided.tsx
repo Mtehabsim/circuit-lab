@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BookOpen, Check, CircleAlert, Code2, FlaskConical, Lightbulb, Lock, Send } from 'lucide-react'
+import { noAnswer } from './session'
 import { api, body, session, useLab, type Grade, type Progress, type Reference as Ref, type Tool } from './lab'
 import { PythonApi, Reference, Workspace } from './Workspace'
 
@@ -30,7 +31,7 @@ export default function Guided(){
         const runs=await lab.load(m.starter_code)
         if(!active)return
         setMission(m);setProgress(p);lab.setEntry(runs.find(r=>r.result&&r.result.graded_milestone))
-      }).catch(()=>active&&lab.setError('Cannot load the mission. Check the local API and reload.'))
+      }).catch(()=>active&&lab.setError('Cannot load the mission. '+noAnswer()))
     return ()=>{active=false}
   // Loads once. The session never changes while the page is open.
   // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -26,7 +26,7 @@ npm run dev
 
 Open the Vite address shown in the frontend terminal. In the editor, **Run** executes an ordinary Python research script in a fresh process. PyTorch, NumPy, Matplotlib, the model, tokenizer, public dataset, and replayable intervention helpers are available. Figures made by the script appear in run output. Start with Inspect an Attention Head and implement the named function in the editor. For the guided Palindrome Machine use the top-level `submission` dictionary and add each step’s requested functions to your script. Submit checks the current code. The grader imports definitions, imports and literal constants for replay. Exploration code stays in Run.
 
-Each run is saved with its code, output, events, figures, and optional hypothesis/expected-result/notes in the research journal. You can restore a run or compare two runs side by side. Choose **Add a cell** from the editor’s ⋯ menu, or type a line starting with `# %%`, to divide the script. A script with several cells gets two buttons. **Run cell** (Shift+Enter) keeps variables from the cells you have run. **Run all fresh** clears them and runs every cell in order, stopping on errors. **Clear variables** is in the menu. Submissions always use a fresh process. Notebook variables also reset on reload, mission or checkpoint change, a guided data unlock or 15 minutes of inactivity. The local API keeps variables for four notebooks at once and replaces the longest idle one when a fifth starts, 20 seconds per guided cell, 60 per open cell and 1 MB of output. Memory checks are best effort. Use trusted local code only.
+Each run is saved with its code, output, events, figures, and optional hypothesis/expected-result/notes in the research journal. You can restore a run or compare two runs side by side. Choose **Add a cell** from the editor’s ⋯ menu, or type a line starting with `# %%`, to divide the script. A script with several cells gets two buttons. **Run cell** (Shift+Enter) keeps variables from the cells you have run. **Run all fresh** clears them and runs every cell in order, stopping on errors. **Clear variables** is in the menu. Submissions always use a fresh process. Notebook variables also reset on reload, mission or checkpoint change, a guided data unlock or 15 minutes of inactivity. The local API keeps variables for four notebooks at once and replaces the longest idle one when a fifth starts, 20 seconds per guided cell, 60 per open cell and 1 MB of output. Memory checks are best effort on your own machine. Hosted mode has different limits, listed below.
 
 Open **⋯ → Keyboard shortcuts** in the editor for the keys on your platform. Select lines and use Tab to indent or Shift+Tab to outdent. Cmd+/ (Ctrl+/ on Windows and Linux) toggles Python comments. Cmd+D (Ctrl+D) adds the next matching word to a multi-cursor edit. Press F1 for the command palette. From the editor with no selection, press Escape then Tab to move to the next control. The panel dividers move with the arrow keys.
 
@@ -82,7 +82,7 @@ These exercises use original two-layer, ten-head attention-only models with an A
 
 The public and transfer copy models each got 38,400 of 38,400 previous-letter predictions right on the training script's fresh draw. The induction models each got 2,560 of 2,560 continuations right. These results apply to the generators above. They do not cover ambiguous repeats or longer contexts. Seeds, sample counts and weight digests are stored beside each checkpoint. Rebuild the bundled files from `backend` with `uv run python -m circuit_api.train_foundations` and `uv run python -m circuit_api.train_foundations --transfer`.
 
-Each submission replays the requested function on new samples, a head permutation, and a permuted second checkpoint. A separate process constructs reference tensors. Scores count matching calls, with full completion requiring all calls. Numerical checks verify results, without grading plotting style or claiming a unique explanation. The journal retains attempts. Early reveals stay marked Revealed. These local workers share filesystem permissions with the developer.
+Each submission replays the requested function on new samples, a head permutation, and a permuted second checkpoint. A separate process constructs reference tensors. Scores count matching calls, with full completion requiring all calls. Numerical checks verify results, without grading plotting style or claiming a unique explanation. The journal retains attempts. Early reveals stay marked Revealed. On your own machine these workers share your file permissions.
 
 ## The open investigation
 
@@ -155,6 +155,48 @@ Read the [reassessment](docs/PALINDROME_REASSESSMENT.md) for test instructions a
 
 ## Execution limits
 
-The local worker and grader run in separate subprocesses with time and output bounds. This is a trusted, single-user development setup, not a security sandbox. Learner Python runs with the app user's permissions and can inspect local files, including hidden test files. Do not expose the current worker to untrusted users without an OS/container sandbox, filesystem and network restrictions, dependency controls, and concurrency limits.
+On your own machine, learner Python runs in an ordinary process with time and output limits. It has your permissions and can read your files, including the hidden test files. Use it only for code you trust, and never put this mode online.
 
-Run backend tests with `cd backend && uv run pytest`. Build the frontend with `cd frontend && npm run build`. With both servers running, use `node practice-journey.mjs` in `frontend` to check draft migration, cache and hook submissions, mobile tabs and editorial access in Chrome. Run `node journey.mjs` for the problem list, Previous Token and both research workspaces. Run `node editor-journey.mjs` for keyboard editing, focus navigation, search, and Shift+Enter cell execution. All three scripts support `TEST_API` for an API running against a separate `CIRCUIT_DB_PATH` database.
+Hosted mode runs every notebook, run and graded script in its own container. [gVisor](https://gvisor.dev) keeps that container away from the server's kernel. It has no network, a read-only file system, limits on memory and processes, and no copy of the challenge files, worked solutions or database. Two limits remain:
+
+- Some results come from the process running the learner's code, so a determined person could fake their own score. They cannot reach anyone else's work.
+- The API needs permission to start containers, which is close to full control of the server. Learner code never gets it.
+
+## Host it for invited people
+
+Hosted mode adds Google sign-in, an invite list, saved progress per account and fair-use limits. It needs Linux with Docker and gVisor (`runsc`) registered as a Docker runtime. The server refuses to start if a setting is missing or the sandbox fails its check.
+
+```sh
+cd frontend && npm ci && npm run build && cd ..
+sh deploy/build-sandbox.sh
+cd backend && uv sync --frozen
+uv run python -m circuit_api.admin invite ada@example.com
+uv run uvicorn circuit_api.main:app --host 127.0.0.1 --port 8000
+```
+
+Run one API process only, because open notebooks live in its memory. Put a web server with HTTPS in front of it. Rebuild the image after every update.
+
+| Setting | Meaning |
+|---|---|
+| `CIRCUIT_HOSTED=1` | Turns on accounts, limits and the startup checks |
+| `CIRCUIT_SANDBOX=docker` | Required when hosted |
+| `CIRCUIT_PUBLIC_URL` | The address people open, such as `https://lab.example.com` |
+| `CIRCUIT_GOOGLE_CLIENT_ID`, `CIRCUIT_GOOGLE_CLIENT_SECRET` | From a Google OAuth web client. Its redirect address is the public address followed by `/api/auth/callback` |
+| `CIRCUIT_DB_PATH` | Where the database lives |
+| `CIRCUIT_MAX_NOTEBOOKS`, `CIRCUIT_MAX_JOBS` | Open notebooks (10) and runs at once (4) across the server |
+| `CIRCUIT_SANDBOX_MEMORY`, `CIRCUIT_TIME_SCALE` | Memory for each container (`1g`) and a multiplier for every time limit (1) |
+
+Look after it from `backend` with `uv run python -m circuit_api.admin`, followed by `invite`, `uninvite`, `list`, `delete` or `backup FOLDER`. Uninviting someone signs them out and keeps their work. Deleting removes their account, code and progress, but not from earlier backups.
+
+Before inviting anyone, run the attack tests on that server with `CIRCUIT_SANDBOX=docker uv run --extra dev pytest tests/test_sandbox.py`.
+
+## Tests
+
+Run backend tests with `cd backend && uv run pytest`. The sandbox tests are skipped unless `CIRCUIT_SANDBOX=docker` is set. Build the frontend with `cd frontend && npm run build`.
+
+With both servers running, use these in `frontend`. The first three support `TEST_API` for an API running against a separate `CIRCUIT_DB_PATH` database.
+
+- `node practice-journey.mjs` checks draft migration, cache and hook submissions, mobile tabs and editorial access in Chrome.
+- `node journey.mjs` checks the problem list, Previous Token and both research workspaces.
+- `node editor-journey.mjs` checks keyboard editing, focus navigation, search and Shift+Enter cell execution.
+- `node hosted-journey.mjs` checks sign-in, invitations and separation between two accounts on a hosted server. It signs in through `backend/tests/fake_google.py`.

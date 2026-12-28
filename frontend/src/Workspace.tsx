@@ -9,6 +9,7 @@ import { Brand } from './Brand'
 import { EditorShortcuts } from './EditorShortcuts'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { hosted } from './session'
 import { api, download, runName, when, type Entry, type Lab, type Result, type Tool } from './lab'
 
 Object.assign(self, { MonacoEnvironment: { getWorker: () => new EditorWorker() } })
@@ -181,6 +182,7 @@ export function Workspace({lab,header,aside,tools,evidence,empty,asideRef,dialog
               <button key={id} aria-pressed={lab.layout===id} onClick={()=>lab.setLayout(id)}>{label}</button>)}</div></nav>
           <div className="scroll" key={panel+entry?.run_id+entry?.result.grade?.milestone_id}>
             {panel!=='Output'?evidence:!entry?<div className="empty"><Terminal size={18}/><div>{empty}</div></div>:<>
+              {entry.result.notice&&<p className="notice">{entry.result.notice}</p>}
               {!(live&&together)&&<Output r={entry.result}/>}
               {!!skipped.length&&<div className="offer"><p>{skipped.length>1?'Cells '+skipped.join(', ')+' have':'Cell '+skipped[0]+' has'} not run since you last changed {skipped.length>1?'them':'it'} or cleared variables.</p>
                 <button className="outline" disabled={locked} onClick={()=>runCells(1,number,true)}>Run cells 1 to {number}</button></div>}
@@ -199,11 +201,11 @@ export function Workspace({lab,header,aside,tools,evidence,empty,asideRef,dialog
       {lab.error&&<p role="alert" className="failure">{lab.error}</p>}
       {dialog==='Journal'?<Journal items={lab.history} restore={r=>lab.restore(r.result.document??r.source,lab.machine===r.result.provenance?.machine||!lab.machine?r:undefined)} note={journalNote}/>:
        dialog==='Export'?<div className="confirm">
-         <p>The notebook has a setup cell that recreates this workspace outside CircuitLab. Lines starting with <code># %%</code> begin a new cell.</p>
+         {!hosted&&<p>The notebook has a setup cell that recreates this workspace outside CircuitLab. Lines starting with <code># %%</code> begin a new cell.</p>}
          <div className="choices">
            <button className="outline" onClick={()=>download(lab.missionId+'.py',code)}>Script (.py)</button>
-           <button className="outline" onClick={()=>lab.action('Exporting',async()=>{
-             const file=await api<{filename:string;content:string}>('/api/investigation/notebook',{...lab.request,source:code});download(file.filename,file.content)})}>Notebook (.ipynb)</button>
+           {!hosted&&<button className="outline" onClick={()=>lab.action('Exporting',async()=>{
+             const file=await api<{filename:string;content:string}>('/api/investigation/notebook',{...lab.request,source:code});download(file.filename,file.content)})}>Notebook (.ipynb)</button>}
            {report&&<button className="outline" onClick={()=>lab.action('Exporting',async()=>{const file=await report();download(file.filename,file.content)})}>Research report (.md)</button>}
          </div></div>:custom.content}
     </Modal>}
