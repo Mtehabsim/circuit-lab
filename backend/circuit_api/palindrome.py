@@ -160,6 +160,10 @@ class PalindromeTransformer(nn.Module):
             "head_values": torch.stack(v_all), "head_outputs": torch.stack(outputs),
             "mlp_activations": torch.stack(mlp_acts), "mlp_outputs": torch.stack(mlp_outputs)})()
 
+    def run_with_hooks(self, tokens: Sequence[str], hooks=None):
+        from .hooks import run_with_hooks
+        return run_with_hooks(self, tokens, hooks)
+
     def forward(self, tokens: Sequence[str], *, ablate=None, ablate_mlp=None) -> Tensor:
         return self.run_with_trace(tokens, ablate=ablate, ablate_mlp=ablate_mlp).logits
 

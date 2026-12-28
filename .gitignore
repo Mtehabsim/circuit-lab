@@ -8,3 +8,4 @@ var/
 *.sqlite3
 
 frontend/tsconfig.tsbuildinfo
+frontend/journey-failure.png

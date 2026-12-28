@@ -24,6 +24,36 @@ class PublicExample(BaseModel):
     output: list[str | None]
 
 
+class Argument(BaseModel, extra="forbid"):
+    name: str
+    type: str
+    description: str
+
+
+class WorkedExample(BaseModel, extra="forbid"):
+    code: str
+    output: str
+    explanation: str
+    attention_labels: list[str] = Field(default_factory=list)
+    attention_weights: list[list[float]] = Field(default_factory=list)
+
+
+class Concept(BaseModel, extra="forbid"):
+    title: str
+    body: str
+    code: str = ""
+
+
+class PracticeLesson(BaseModel, extra="forbid"):
+    purpose: str
+    parameters: list[Argument] = Field(min_length=1)
+    returns: list[Argument] = Field(min_length=1)
+    constraints: list[str] = Field(min_length=1)
+    practice_examples: list[WorkedExample] = Field(min_length=2)
+    concepts: list[Concept] = Field(min_length=1)
+    approaches: list[str] = Field(min_length=1)
+
+
 class ChallengeDefinition(BaseModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: Literal[1]
@@ -37,6 +67,7 @@ class ChallengeDefinition(BaseModel):
     description: str
     behavior: str
     task_goal: str
+    lesson: PracticeLesson | None = None
     milestones: list[dict[str, Any]] = Field(default_factory=list)
     metric: str
     examples: list[PublicExample]
@@ -58,14 +89,15 @@ def load_challenge_file(path: Path) -> dict[str, Any]:
     challenge = ChallengeDefinition.model_validate(raw).model_dump(mode="json")
     if challenge["id"] != path.stem:
         raise ValueError(f"Challenge id {challenge['id']!r} does not match filename {path.name!r}")
-    if not challenge["public_dataset"] or not challenge["hidden_dataset"]:
+    if challenge["category"] != "Open investigation" and (not challenge["public_dataset"] or not challenge["hidden_dataset"]):
         raise ValueError(f"Challenge {challenge['id']!r} must have public and hidden examples")
     return challenge
 
 
 def validate_challenges() -> list[dict[str, Any]]:
     paths = sorted(CHALLENGE_DIR.glob("*.json"))
-    challenges = [load_challenge_file(path) for path in paths]
+    from .foundations import definitions
+    challenges = definitions() + [load_challenge_file(path) for path in paths]
     ids = [challenge["id"] for challenge in challenges]
     orders = [challenge["order"] for challenge in challenges]
     if len(ids) != len(set(ids)) or len(orders) != len(set(orders)):
@@ -76,6 +108,9 @@ def validate_challenges() -> list[dict[str, Any]]:
 def get_challenge(challenge_id: str) -> dict[str, Any] | None:
     if not challenge_id or Path(challenge_id).name != challenge_id or any(char not in "abcdefghijklmnopqrstuvwxyz0123456789-" for char in challenge_id):
         return None
+    from .foundations import EXERCISES
+    if challenge_id in EXERCISES:
+        return ChallengeDefinition.model_validate(EXERCISES[challenge_id]).model_dump(mode="json")
     path = CHALLENGE_DIR / f"{challenge_id}.json"
     if not path.is_file():
         return None

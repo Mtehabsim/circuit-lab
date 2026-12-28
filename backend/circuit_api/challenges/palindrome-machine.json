@@ -2,9 +2,9 @@
   "schema_version": 1,
   "id": "palindrome-machine",
   "status": "active",
-  "order": 7,
+  "order": 9,
   "title": "The Palindrome Machine",
-  "difficulty": "Medium",
+  "difficulty": "Hard",
   "category": "Algorithmic Research",
   "model": {
     "name": "palindrome-trained",
@@ -12,53 +12,43 @@
     "heads": 4,
     "d_model": 48
   },
-  "description": "This small decoder transformer was trained from generated examples to classify symbol strings. Its task is simple to state; the computation it learned is not supplied. Characterize what it gets right and wrong, inspect its internal computation, and build a causal hypothesis that survives held-out tests.",
-  "behavior": "Given a sequence over A\u2013H, predict whether it reads the same forward and backward. The trained checkpoint receives beginning and final markers internally; classification is read at the final position.",
-  "task_goal": "Investigate the trained classifier in stages. You will implement private-tested behavior and tensor measurements, then test a causal prediction against a matched control. A component ID or attention plot is only an early clue; the full mission requires executable QK/OV calculations and generalized intervention evidence.",
-  "metric": "Binary classification accuracy on generated palindrome and near-palindrome sequences",
+  "description": "The classifier accepts DAD and DAE but rejects DAG. Why do two mistakes at the same position lead to opposite decisions?",
+  "behavior": "The model reads A–H and scores the final EOS marker. Positive margin means palindrome. It reached 98.9% on the original validation distribution.",
+  "task_goal": "Find a mistake, trace a computation and test a prediction on new sequences.",
+  "metric": "EOS margin = palindrome logit − other logit",
   "examples": [
     {
       "input": [
-        "A",
-        "B",
-        "C",
-        "C",
-        "B",
-        "A"
-      ],
-      "output": [
-        "palindrome"
-      ]
-    },
-    {
-      "input": [
-        "A",
-        "B",
-        "C",
-        "C",
-        "B",
-        "B"
-      ],
-      "output": [
-        "not palindrome"
-      ]
-    },
-    {
-      "input": [
-        "A",
-        "B",
-        "C",
         "D",
-        "E",
-        "F",
+        "A",
+        "D"
+      ],
+      "output": [
+        "Accept"
+      ]
+    },
+    {
+      "input": [
+        "D",
+        "A",
+        "E"
+      ],
+      "output": [
+        "Accept"
+      ]
+    },
+    {
+      "input": [
+        "D",
+        "A",
         "G"
       ],
       "output": [
-        "not palindrome"
+        "Reject"
       ]
     }
   ],
-  "example_note": "Try changing one mirrored symbol while holding sequence length fixed. Evaluation reports the final-position class prediction.",
+  "example_note": "Only DAD is a palindrome.",
   "learning_objectives": [
     "Characterize generalization and failure cases across lengths and mismatch positions",
     "Inspect cached attention, Q/K/V, head outputs, and residual activations with Python",
@@ -66,6 +56,7 @@
     "Test whether a proposed mechanism generalizes to hidden generated sequences"
   ],
   "tools": [
+    "model.lens (TransformerLens)",
     "model.run_with_cache(tokens)",
     "model.get_attention(tokens, layer, head)",
     "model.get_q/get_k/get_v(...) ",
@@ -78,72 +69,80 @@
     "tools.patch_mlp_output(clean, corrupted, layer, position)"
   ],
   "hints": [
-    "First measure accuracy by sequence length and compare palindromes with near-misses.",
-    "Inspect more than the final prediction: cache activations and compare attention across mirrored positions.",
-    "Take a positive sequence and change exactly one symbol at its mirrored partner. Predict which internal quantities should change.",
-    "Ablate or patch a candidate activation. Check whether the intervention changes the class margin in the predicted direction.",
-    "Compare your proposed intervention with a different head and vary mismatch position on held-out inputs."
+    "Start with a four-letter palindrome. Keep the middle two symbols equal and vary its final letter.",
+    "Group the actual symbol at the marked position, including for correctly classified palindromes.",
+    "Use a palindrome with a repeated first symbol. Compare the same query against two visible keys.",
+    "Project the final query and all keys. The final content query can see every row supplied here.",
+    "Use the same donor b for the repair and control. A change on c can introduce a new error.",
+    "Is your patch implementation general across heads and sequence lengths? Both heads are tested."
   ],
-  "starter_code": "# The mission advances one graded milestone at a time. Runs are exploratory; Submit evaluates the unlocked milestone.\nimport torch\nimport matplotlib.pyplot as plt\n\n# MILESTONE 1 \u2014 implement a correct per-length behavior summary.\ndef evaluate_by_length(model, samples):\n    # Return {length: {\"correct\": int, \"total\": int, \"accuracy\": float}}.\n    # Handle an empty samples list. Labels are available from model.target_id(tokens).\n    raise NotImplementedError\n\n# MILESTONE 2 \u2014 implement from this raw [position, position] attention matrix.\ndef mirrored_attention_mass(attention, content_length):\n    # Inputs include BOS and EOS. Average only causally visible mirrored pairs.\n    raise NotImplementedError\n\n# MILESTONE 4 \u2014 implement these tensor operations without calling model helpers.\ndef predict_qk_logits(q, k):\n    # Return scaled Q @ K.T before causal masking.\n    raise NotImplementedError\n\ndef predict_ov_output(pattern, values, w_o):\n    # Return the per-head pattern @ V @ W_O output.\n    raise NotImplementedError\n\n# MILESTONE 5/6 \u2014 patch candidate output at target and matched control positions.\ndef patch_experiment(model, clean_tokens, corrupted_tokens, component, target_position, control_position):\n    # Use cached clean head_outputs or mlp_outputs and run_with_trace patch hooks.\n    # Return {\"target_margin\": float, \"control_margin\": float}, where margin = logit[1]-logit[0].\n    raise NotImplementedError\n\n# Use raw tensors freely while exploring; these plots are generated by your code.\ntokens = dataset[0][\"tokens\"]\nlogits, cache = model.run_with_cache(tokens)\nprint(\"Baseline:\", tools.evaluate(dataset))\nprint(\"Cache:\", {key: tuple(value.shape) for key, value in cache.items()})\nplt.imshow(cache[\"blocks.0.attn.pattern\"][0].detach().cpu())\nplt.title(\"L0H0 attention \u2014 observation, not explanation\")\nplt.show()\n\n# Record your claim here. The current milestone is selected by the Submit button.\nsubmission = {\n    \"hypothesis\": \"\",\n    \"expected_result\": \"\",\n    \"notes\": \"\",\n    \"alternative_hypothesis\": \"\",\n    \"components\": [],\n    \"mechanism_prediction\": {\"component\": {\"type\": \"attention_head\", \"layer\": 0, \"head\": 0}},\n    \"alternative_component\": {\"type\": \"attention_head\", \"layer\": 0, \"head\": 2},\n    \"prediction\": {\"candidate_vs_alternative\": \"greater\", \"candidate_restoration\": \"rare\"},\n}\n",
+  "starter_code": "# Inspect the signed margin at EOS\ndef margin(text):\n    logits, cache = model.lens.run_with_cache(text)\n    return float(logits[0, -1, 1] - logits[0, -1, 0])\n\nfor text in (\"DAD\", \"DAE\", \"DAG\"):\n    print(text, round(margin(text), 2))\n\n# Explore a different prefix here\n\nsubmission = {\"mistake\": \"\", \"control\": \"\"}\n",
   "submission_schema": {
-    "hypothesis": "short mechanism statement (qualitative context; not automatically judged)",
-    "alternative_hypothesis": "competing mechanism (qualitative context; not automatically judged)",
-    "components": "list of at most two {type: attention_head, layer, head} or {type: mlp, layer} candidates",
-    "mechanism_prediction": "{component: candidate component used for the patch experiment}",
-    "alternative_component": "a different head or MLP to test as the competing account",
-    "prediction": "{candidate_vs_alternative: greater|less|similar, candidate_restoration: rare|mixed|common}",
-    "intervention_evidence": "recorded events are evidence that the learner ran the experiment; grader recomputes effects on private examples",
-    "expected_result": "what you expect the proposed experiment to show",
-    "notes": "short observation from this run; qualitative notes are retained, not automatically graded"
+    "source": "Define each requested function at top level. Grading imports definitions, imports and literal constants only. Use the arguments supplied."
   },
-  "grading_contract": [
-    {
-      "field": "milestone implementation",
-      "type": "learner-defined Python function",
-      "graded": true,
-      "checks": "The grader extracts the named function and executes it on private inputs; it does not grade code keywords or printed scores."
-    },
-    {
-      "field": "candidate components",
-      "type": "attention head or MLP layer",
-      "graded": true,
-      "checks": "Only used for a bounded causal intervention. IDs are not compared with a secret answer key."
-    },
-    {
-      "field": "causal experiment",
-      "type": "recorded intervention plus independent replay",
-      "graded": true,
-      "checks": "Ablation is candidate causal evidence. Relative effects are reported as component comparisons, not task specificity."
-    },
-    {
-      "field": "QK and OV calculations",
-      "type": "tensor-valued functions",
-      "graded": true,
-      "checks": "Raw Q/K and attention/V/W_O tensors are passed to learner functions, including generated tensors not accessible in public examples."
-    },
-    {
-      "field": "mechanistic hypothesis and alternative",
-      "type": "short prose plus structured prediction",
-      "graded": true,
-      "checks": "Prose is retained but not judged as ground truth. The specified patch-effect and restoration predictions are measured on fresh pairs."
-    },
-    {
-      "field": "final residual patch",
-      "type": "decision localization",
-      "graded": false,
-      "checks": "A final EOS residual patch can show that the readout state contains the decision. It cannot pass tensor mechanism or upstream information-flow milestones."
-    }
-  ],
+  "grading_contract": [],
   "tool_reference": [
     {
-      "name": "model.run_with_cache(tokens)",
-      "type": "(logits, dict[str, Tensor])",
-      "description": "Runs the trained model and returns logits plus residual, Q/K/V, attention pattern, and head-output tensors."
+      "name": "model.lens",
+      "type": "TransformerLens HookedTransformer",
+      "description": "Use this copy for the same hooks and caches as Foundations. It keeps the batch axis. Each string gets BOS and EOS. Read the decision at EOS, position len(text) + 1 in a batch padded on the right. The original model remains available for earlier scripts. Edits to either copy stay separate. In graded functions use the model argument and join a list of letters with \"\".join(tokens) before tokenizing.",
+      "example": "lens = model.lens\nprint(lens.cfg.n_layers, lens.cfg.n_heads)\nprint(lens.to_str_tokens(\"DAD\"))\nlogits, cache = lens.run_with_cache(\"DAD\")\nprint(logits[0, -1])  # other, palindrome\nprint(cache[\"pattern\", 0].shape)  # [1, 4, 5, 5]\nprint(cache[\"result\", 0].shape)   # [1, 5, 4, 48]\nprint(cache[\"post\", 0].shape)     # [1, 5, 96]"
     },
     {
-      "name": "model.get_attention(tokens, layer, head)",
-      "type": "Tensor [position, position]",
-      "description": "Returns a raw attention matrix including internal BOS/EOS marker positions."
+      "name": "model.lens.run_with_hooks(text, fwd_hooks=...)",
+      "type": "logits [batch, position, 2]",
+      "description": "Use named hooks with an activation and a HookPoint. Return a replacement to intervene. The model has pre-attention and pre-MLP LayerNorm, then a linear classifier with no final normalization. Decode residuals with lens.W_U and lens.b_U.",
+      "example": "from transformer_lens import utils\n\ndef watch(x, hook):\n    print(hook.name, x.shape)\n\nsite = utils.get_act_name(\"mlp_out\", 1)\nscores = model.lens.run_with_hooks(\n    \"DAD\", fwd_hooks=[(site, watch)]\n)\nprint(scores[0, -1])"
+    },
+    {
+      "name": "model(list(text))",
+      "type": "Tensor [n+2, 2]",
+      "description": "Alphabet A–H. BOS is row 0, content starts at 1, EOS is last. Read logits[-1, 1] minus logits[-1, 0]."
+    },
+    {
+      "name": "model(list(text), ablate=tuple(head))",
+      "type": "Tensor [n+2, 2]",
+      "description": "Zeros a single head at every position. Use the same EOS class margin before and after ablation."
+    },
+    {
+      "name": "dataset",
+      "type": "list of dicts",
+      "description": "Public diagnostic rows with tokens (list), label (1 = true palindrome), position (zero-based content index), repeated (first half repeats) and clean (source tokens). Positives carry the matched test position."
+    },
+    {
+      "name": "triples",
+      "type": "list of (a,b,c) strings",
+      "description": "Available after step one. Three negatives sharing a prefix. Only a fools the model. Use these public examples to develop your transfer experiment."
+    },
+    {
+      "name": "model.run_with_trace(list(text))",
+      "type": "trace",
+      "description": "trace.attention[layer, head] is [query, key]. trace.head_outputs[layer, head, position] is a 48-vector. Also available: query, key, head_values, attention_logits, mlp_outputs and residual_by_layer."
+    },
+    {
+      "name": "model.run_with_trace(tokens, patch=(layer, head, pos, vector))",
+      "type": "trace",
+      "description": "Overwrite one head's output. pos uses internal indices including BOS. The last content symbol is at len(tokens). Read trace.logits at EOS."
+    },
+    {
+      "name": "model.run_with_cache(list(text))",
+      "type": "logits, cache",
+      "description": "cache['blocks.0.attn.pattern'] has four attention matrices. Use cache.keys() to inspect activations. model.W_Q, W_K, W_V, W_O are indexed by layer and head."
+    },
+    {
+      "name": "model.ln_attn[layer](trace.residual_by_layer[layer, :-1])",
+      "type": "Tensor [n+1, 48]",
+      "description": "Pre-attention normalization of the residual including BOS through the last content token, excluding EOS."
+    },
+    {
+      "name": "torch, np, plt",
+      "type": "Python modules",
+      "description": "Use plt.imshow(matrix.detach().numpy()) and plt.show() to see a figure. Select complete Python statements to run a snippet in a fresh process."
+    },
+    {
+      "name": "submission",
+      "type": "dict",
+      "description": "Add hypothesis, expected_result, notes or actual_result to any run for the journal. Each submission tests the full script. Replayed functions can use imports, definitions, literal constants and their arguments."
     },
     {
       "name": "tools.evaluate(dataset)",
@@ -159,11 +158,6 @@
       "name": "tools.patch_head_output(clean, corrupted, layer, head, position)",
       "type": "dict",
       "description": "Copies one head output at a sequence position from a clean run into a corrupted run and records the measured class-margin recovery."
-    },
-    {
-      "name": "torch / np / plt",
-      "type": "Python modules",
-      "description": "PyTorch, NumPy and Matplotlib are available. Figures created by your code are shown in the run output."
     },
     {
       "name": "tools.patch_residual(clean, corrupted, layer, position)",
@@ -1347,51 +1341,84 @@
     ]
   ],
   "explanation": {
-    "canonical_solution": "See the gated reference investigation in docs/research/PALINDROME_REFERENCE_INVESTIGATION.md. The evaluator reveals this only after all six milestones pass or the learner explicitly chooses Reveal reference investigation.",
-    "caution": "The patch experiment establishes a measured contribution relative to its matched control; it does not establish a complete or unique palindrome circuit. The model is imperfect at some supported inputs and near chance on lengths 13\u201316."
+    "canonical_solution": "Checkpoint investigation"
   },
   "milestones": [
     {
-      "id": "behavior",
-      "title": "Know Your Model",
+      "id": "discover",
+      "title": "Find another mistake",
       "points": 10,
-      "description": "Implement a length-stratified evaluation function with correct counts, edge cases, and accuracy.",
-      "verification": "Hidden evaluator calls evaluate_by_length(model, samples) on held-out examples and checks every length bucket."
+      "description": "Find two non-palindromes with the same prefix. One must fool the model and the other must be rejected.",
+      "verification": "Submit mistake and control as strings of 3–6 letters A–H. Use a prefix other than DA. Only the outer pair may disagree.",
+      "starter": "",
+      "hints": [
+        "Start with a four-letter palindrome. Keep the middle two symbols equal and vary its final letter.",
+        "Loop over several prefixes and check all seven incorrect endings. Look for both signs of the margin."
+      ]
     },
     {
-      "id": "attention",
-      "title": "Follow the Attention",
+      "id": "characterize",
+      "title": "Map the errors",
       "points": 15,
-      "description": "Write a tensor measurement of attention to causally visible mirrored positions. Compare it across examples; do not treat correlation as a mechanism.",
-      "verification": "Hidden evaluator passes raw attention tensors for different layers, heads, lengths, and labels to mirrored_attention_mass(attention, content_length)."
+      "description": "Does the error rate depend on the letter at the tested position? Measure errors and denominators before interpreting a pattern.",
+      "verification": "Return {‘4/A’: [errors, total], …} by length and observed symbol at row['position']. Include both labels. Empty input returns {}. Tested on lengths 7–9.",
+      "starter": "def error_counts(model, rows):\n    # Each row has tokens, label and position. Inspect dataset[0].\n    raise NotImplementedError\n\n# Plot rates from error_counts(model, dataset)",
+      "hints": [
+        "Group the actual symbol at the marked position, including for correctly classified palindromes.",
+        "Compare the argmax at EOS with row['label']. A count without its denominator can mislead."
+      ]
     },
     {
-      "id": "causality",
-      "title": "Correlation Is Not Causation",
+      "id": "locate",
+      "title": "Test a routing clue",
       "points": 15,
-      "description": "Propose at most two attention heads or MLP layers, record their ablation experiment, and compare its effect with private matched component controls.",
-      "verification": "The grader replays the ablation on private sequences. This is candidate evidence only and caps the first three milestones at 40 mission points."
+      "description": "Pick a head. At the last content token of a palindrome, does attention favor its mirror over a second occurrence of the same symbol?",
+      "verification": "Return attention to the first letter minus attention to the supplied earlier distractor. Predict the sign of the mean on 32 held-out palindromes. Choose a head to carry through the next stages. Also ablate that head on 12 mistake/control pairs. Return the two EOS margin changes in order, ablated minus original.",
+      "starter": "def contrast(model, text, other, head):\n    # other is a zero-based content index. head is [layer, index].\n    raise NotImplementedError\n\ndef ablate_pair(model, mistake, control, head):\n    raise NotImplementedError\n\nsubmission.update(head=[], attention_sign=\"\")  # positive or negative",
+      "hints": [
+        "Use a palindrome with a repeated first symbol. Compare the same query against two visible keys.",
+        "Account for BOS. Choosing a head from a pattern is a hypothesis, even when its mean generalizes.",
+        "Call model(list(text), ablate=tuple(head)) on each string. Use the same class direction for both labels.",
+        "Think about which layers can still send information from the last letter to EOS. A head can influence the classifier at EOS while its content-site write has no effect."
+      ]
     },
     {
-      "id": "mechanism",
-      "title": "What Does the Component Compute?",
-      "points": 25,
-      "description": "Implement the scaled QK score and OV output from raw tensors and weights. The grader tests real checkpoint activations and private synthetic tensors.",
-      "verification": "predict_qk_logits(q, k) and predict_ov_output(pattern, values, W_O) must reconstruct independent tensor calculations."
-    },
-    {
-      "id": "information_flow",
-      "title": "Trace the Information",
+      "id": "explain",
+      "title": "Reconstruct the write",
       "points": 20,
-      "description": "Implement a clean-to-corrupted patch experiment at the changed token and at its causally earlier mirrored control position. Predict both resulting class margins.",
-      "verification": "The grader independently replays your function on hidden matched pairs; a target-site effect must exceed the position control."
+      "description": "What changes inside your head when one letter changes? Rebuild its attention score and its contribution to the residual from normalized inputs and learned weights.",
+      "verification": "Return [score_change, write_change] for the last row, new minus old. Scores are scaled, before softmax. Include every visible key. The write is a 48-vector after output projection. Tested against 12 trace pairs. In isolate, return two EOS margin changes from b into a. Swap just the attention row, then just the value vectors. Rebuild and patch that head’s last content write each time. Both changes use the untouched a as baseline.",
+      "starter": "def local_change(old, new, wq, wk, wv, wo):\n    # old and new: normalized residuals [BOS ... last letter, 48]\n    # projection shapes: [48, 12], [48, 12], [48, 12], [12, 48]\n    raise NotImplementedError\n\ndef isolate(model, a, b, head):\n    # a is a false positive, b a rejected sibling\n    # [pattern-only delta, values-only delta]\n    raise NotImplementedError",
+      "hints": [
+        "Project the final query and all keys. The final content query can see every row supplied here.",
+        "For each input, mix projected values using the softmax over keys. Project that mixture back into the residual before taking the difference.",
+        "Use donor attention with receiver head_values, then receiver attention with donor head_values. Both mixtures pass through model.W_O[tuple(head)]."
+      ]
     },
     {
-      "id": "defend",
-      "title": "Defend Your Hypothesis",
-      "points": 15,
-      "description": "Record a mechanism and a competing explanation. Predict whether your candidate changes the class margin more than the alternative, and whether it restores the class on unseen near-misses.",
-      "verification": "Structured predictions are checked on a fresh hidden sample. Prose is preserved but is not treated as machine-certified truth."
+      "id": "falsify",
+      "title": "Challenge the explanation",
+      "points": 20,
+      "description": "Each public triple (a, b, c) shares a prefix. Only a fools the model. Transplant the output at the final content token. Compare with a different head. Write two competing accounts and forecast the signed contrast before seeing longer cases.",
+      "verification": "Return three signed changes to the EOS margin, patched minus baseline, for b into a, a into b, and b into c. All three strings are negatives. Both heads are tested. Forecast the mean of (first change − third change) for your head minus that quantity for the alternative. Give opposite signs in logits. A primary head with all three effects below 0.00001 logits in magnitude across the sample earns measurement credit only. It can serve as a control. Set hybrid_sign to positive or negative for your head’s mean of |pattern-only delta| − |values-only delta|. Take absolute values before averaging.",
+      "starter": "def transfer(model, a, b, c, head):\n    # a is accepted. b and c are rejected. Same prefix, different ending.\n    raise NotImplementedError\n\nsubmission.update(alternative=[], hypothesis=\"\", alternative_hypothesis=\"\",\n                  hybrid_sign=\"\", falsifier=\"\", forecast=None, rival_forecast=None)",
+      "hints": [
+        "Use the same donor b for the repair and control. A change on c can introduce a new error.",
+        "Try both heads on public triples. Compare the signed mean contrasts. State what result would refute your account.",
+        "Compare the public and development effects by length. A direction can persist while the size changes. You may revise your forecast after reviewing development results, before the final test."
+      ]
+    },
+    {
+      "id": "defense",
+      "title": "Defend on longer inputs",
+      "points": 20,
+      "description": "Your forecast is recorded. Submit to test both heads on 36 new prefixes of lengths 10–12. Review signed changes, repairs and newly introduced errors.",
+      "verification": "Keep your claim unchanged. The mean gap must exceed 1 logit and twice its standard error in magnitude. Your forecast must get the sign right and miss by at most the larger of 60% of the observed magnitude or two standard errors. Correct replay earns measurement credit even if the forecast fails. Reopen step 5 after a missed forecast. Your sign for the difference in effect magnitudes must also hold, with a difference exceeding twice its standard error and 0.00001 logits.",
+      "starter": "",
+      "hints": [
+        "Is your patch implementation general across heads and sequence lengths? Both heads are tested.",
+        "If the evidence contradicts you, revise at the previous stage. The next evaluated forecast uses new prefixes."
+      ]
     }
   ]
 }

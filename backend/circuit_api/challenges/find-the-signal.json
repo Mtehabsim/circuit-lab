@@ -137,7 +137,7 @@
   ],
   "task_goal": "Patch the target head output from the clean run into the corrupted run and report the measured recovery.",
   "starter_code": "def solve(model, tokenizer, dataset, tools):\n    clean = dataset[0][\"tokens\"]\n    corrupted = list(clean)\n    position = len(clean) - 1\n    corrupted[position - 1] = clean[0]\n    patch = tools.patch_head_output(clean, corrupted, 2, 1, position)\n    print(\"Patch result:\", patch)\n    return {\"components\": [{\"type\": \"attention_head\", \"layer\": 2, \"head\": 1}]}\n",
-  "order": 5,
+  "order": 15,
   "schema_version": 1,
   "example_note": "The first position has no previous token and is excluded from the accuracy metric.",
   "explanation": {

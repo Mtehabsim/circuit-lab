@@ -1,0 +1,48 @@
+{
+  "seed": 11,
+  "training_data_seed": 12,
+  "validation_data_seed": 14,
+  "epochs": 80,
+  "training_examples": 10000,
+  "batch_size": 256,
+  "optimizer": "AdamW",
+  "learning_rate": 0.003,
+  "weight_decay": 0.01,
+  "gradient_clip_norm": 1.0,
+  "validation_examples": 1000,
+  "validation_accuracy": 0.981,
+  "train_accuracy_sample": 0.988,
+  "alphabet": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H"
+  ],
+  "max_content_length": 16,
+  "training_content_lengths": [
+    3,
+    12
+  ],
+  "architecture": {
+    "layers": 3,
+    "heads": 4,
+    "d_model": 48,
+    "head_dim": 12,
+    "mlp_width": 96,
+    "position_embedding": "learned absolute",
+    "attention": "causal scaled dot-product",
+    "normalization": "pre-attention and pre-MLP LayerNorm",
+    "mlp_activation": "GELU",
+    "classifier": "final-position linear binary head"
+  },
+  "negative_sampling": {
+    "hard_single_mirrored_mismatch_fraction": 0.5,
+    "random_negative_fraction": 0.5,
+    "hard_mismatch_offset": "uniform over mirrored pairs"
+  },
+  "asset_source": "CircuitLab-generated synthetic training data and random initialization; no external checkpoint or dataset"
+}

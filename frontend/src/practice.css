@@ -1,0 +1,45 @@
+.practice-title {padding:20px 6% 10px}
+.practice-title h1 {margin:9px 0 8px;font-size:clamp(22px,1.9vw,29px)}
+.practice-title .choices {margin:0}
+.practice-tabs {gap:clamp(8px,1.2vw,18px);padding:0 5%;overflow-x:auto}
+.practice-tabs button {white-space:nowrap;padding:0 3px;gap:4px}
+.practice {padding:18px 6% 42px}
+.practice :is(p,dd,li) {line-height:1.5}
+.practice h3 {margin:17px 0 9px}
+.practice .contract {padding:12px 14px;border-left:3px solid #43ab85;border-radius:6px;background:#edf8f3}
+.practice .contract h2 {font-size:12px;color:#22694f;letter-spacing:.04em;text-transform:uppercase;margin-bottom:4px}
+.contract code {font-weight:650;color:#114e3e}
+.practice .contract p {margin:5px 0 0;color:#214b3f}
+.fields {margin:0}
+.fields>div {padding:5px 0 7px}
+.fields dt {display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.fields code {font-weight:650;color:#126b53}
+.fields small {font-family:var(--mono)}
+.fields dd,.practice li {color:#425366}
+.fields dd {margin:3px 0 0}
+.practice ul {margin:0 0 16px;padding-left:18px}
+.practice li {padding:3px 0}
+.practice .inputs {border-block:1px solid var(--line);padding:7px 0;margin:9px 0}
+.inputs summary {color:#263748}
+.inputs summary span {margin-left:6px;font:12px var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.practice .link,.practice .hints button {padding:6px 0}
+.practice .link:hover,.practice .hints button:hover {background:none;text-decoration:underline}
+.practice :is(.example,.concept,article) pre {font-size:12px;line-height:1.6;white-space:pre;overflow:auto;margin:5px 0 10px;padding:10px 12px}
+.practice .example pre+small {font-weight:600}
+.practice .example pre:last-of-type {background:#f2f8f5;color:#115640}
+.practice .example pre {white-space:pre-wrap}
+.attention-example {font-variant-numeric:tabular-nums;text-align:right;table-layout:fixed;margin:14px 0}
+.attention-example caption {text-align:left;color:var(--muted);font-size:12px;font-weight:600;margin-bottom:6px}
+.attention-example :is(th,td) {padding:6px 5px;text-align:center}
+.attention-example .peak {background:#e1f5ec;color:#105943;font-weight:650}
+.practice .concept {border-bottom:1px solid var(--line);padding-bottom:10px}
+.practice .concept .link {margin-top:-4px}
+.practice .markdown {padding:0}
+.practice .markdown pre {white-space:pre;overflow:auto}
+.practice .markdown pre code {white-space:pre;font-size:12px}
+.practice .markdown h2 {margin:0 0 14px}
+.practice .markdown h3 {font-size:16px;color:var(--green);margin-top:20px}
+@media(max-width:1050px){
+  .practice-tabs {padding:0 3%;gap:6px;justify-content:space-between}
+  .practice-tabs button {font-size:12px}
+}

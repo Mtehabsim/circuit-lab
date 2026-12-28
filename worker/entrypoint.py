@@ -6,7 +6,7 @@ import io
 import json
 import os
 import sys
-import traceback
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
+from circuit_api.investigation import learner_traceback
 from circuit_api.model import ModelAdapter, load_model, make_tokenizer
 from circuit_api.research import ablation_effect, behavior_accuracy, plot_attention, plot_head_heatmap, plot_patching_heatmap
 from circuit_api.tools import ExperimentTools
@@ -64,33 +65,93 @@ def capture_figures() -> list[dict[str, str]]:
     return artifacts
 
 
-def main() -> None:
+def open_namespace(model, tools):
+    """The open investigation gets two machines, strings and a design check. Nothing suggests where to look."""
+    import math
+    import random
+    from circuit_api.investigation import describe_design, mismatch_sample
+    from circuit_api.palindrome import load_checkpoint
+
+    rng = random.Random(41)
+    texts = mismatch_sample(rng, 320)
+    for _ in range(80):
+        n = rng.choice(range(6, 13))
+        half = rng.choices("ABCDEFGH", k=(n + 1) // 2)
+        texts.append("".join(half + half[:n // 2][::-1]))
+    rng.shuffle(texts)
+
+    def rehearse(trial, seed=0):
+        """Check a design on 60 practice cases. The contrast stays hidden so you can predict it first."""
+        with torch.inference_mode():
+            checks, tries = describe_design(trial, model, seed)
+        print(f"{checks['trials']} distinct cases from {tries} tries")
+        for arm in checks["arms"]:
+            print(f"\n{arm['label']}: starting margin {arm['starting_margin']:+.2f}")
+            for key in ("internal_edit", "mismatch_location", "receiver_letter", "donor_letter", "length", "starting_verdict"):
+                print(f"  {key.replace('_', ' '):18}" + ", ".join(f"{value} ({count})" for value, count in arm[key]))
+        print("\nThe arms differ in:", ", ".join(checks["factors"]) or "nothing the audit can see")
+        for problem in checks["problems"]:
+            print("Problem:", problem)
+        if not checks["central"]:
+            print("Neither arm tests mismatches at the center.")
+
+    return {"model": model, "first_model": ModelAdapter(load_checkpoint(os.environ["CIRCUIT_FIRST_MODEL"])),
+            "dataset": [{"text": t, "palindrome": t == t[::-1]} for t in dict.fromkeys(texts)],
+            "rehearse": rehearse, "tools": tools, "torch": torch, "np": np, "plt": plt, "math": math, "random": random}
+
+
+def workspace():
+    challenge_id = os.environ.get("CIRCUIT_CHALLENGE", "")
+    challenge = load_challenge(challenge_id)
+    model_name = challenge.get("model", {}).get("name", "prev-token-toy")
+    if model_name.startswith("foundation-"):
+        model = load_model(model_name, str(CHECKPOINT))
+        dataset = ["".join(tokens) for tokens in challenge["public_dataset"]]
+        namespace = dict(model=model, tokenizer=model.tokenizer, dataset=dataset, torch=torch, np=np, plt=plt)
+        return namespace, None, dataset, challenge_id
+    model = ModelAdapter(load_model(model_name, str(CHECKPOINT)))
+    tokenizer = make_tokenizer(model_name, model.d_model)
+    dataset = [{"tokens": list(tokens)} for tokens in challenge["public_dataset"]]
+    if model_name == "palindrome-trained":
+        from circuit_api.palindrome_data import diagnostic, families
+        dataset = diagnostic("public")
+        with torch.inference_mode():
+            triples = families(model, "public", 3) if challenge.get("allow_triples") else []
+    tools = ExperimentTools(model)
+    namespace = {
+        "model": model, "tokenizer": tokenizer, "dataset": dataset, "tools": tools,
+        "challenge": challenge, "triples": triples if model_name == "palindrome-trained" else [],
+        "torch": torch, "np": np, "plt": plt,
+        "behavior_accuracy": behavior_accuracy, "ablation_effect": ablation_effect,
+        "plot_attention": plot_attention, "plot_head_heatmap": plot_head_heatmap,
+        "plot_patching_heatmap": plot_patching_heatmap,
+    }
+    if challenge_id == "center-mismatch":
+        namespace = open_namespace(model, tools)
+    return namespace, tools, dataset, challenge_id
+
+
+def execute(source, space, cell=False):
+    namespace, tools, dataset, challenge_id = space
     user_output = CappedOutput()
-    result: dict[str, Any]
+    if tools is not None:
+        tools.events.clear()
+        tools.traces.clear()
     try:
-        challenge_id = os.environ.get("CIRCUIT_CHALLENGE", "")
-        challenge = load_challenge(challenge_id)
-        model_name = challenge.get("model", {}).get("name", "prev-token-toy")
-        model = ModelAdapter(load_model(model_name, str(CHECKPOINT)))
-        tokenizer = make_tokenizer(model_name, model.d_model)
-        dataset = [{"tokens": list(tokens)} for tokens in challenge["public_dataset"]]
-        tools = ExperimentTools(model)
-        namespace = {
-            "model": model, "tokenizer": tokenizer, "dataset": dataset, "tools": tools,
-            "challenge": challenge,
-            "torch": torch, "np": np, "plt": plt,
-            "behavior_accuracy": behavior_accuracy, "ablation_effect": ablation_effect,
-            "plot_attention": plot_attention, "plot_head_heatmap": plot_head_heatmap,
-            "plot_patching_heatmap": plot_patching_heatmap,
-        }
-        source = (Path(os.environ.get("CIRCUIT_JOB_DIR", "/job")) / "solution.py").read_text(encoding="utf-8")
+        # plt.show() is how figures are requested here, so the headless notice only misleads.
+        warnings.filterwarnings("ignore", message="FigureCanvasAgg is non-interactive")
         with contextlib.redirect_stdout(user_output):
             code = compile(source, "solution.py", "exec")
             exec(code, namespace, namespace)
             solve = namespace.get("solve")
             # Run accepts an ordinary research script. A submission can either
             # define solve(...) or assign a structured `submission` at top level.
-            submission = solve(model, tokenizer, dataset, tools) if callable(solve) else namespace.get("submission", {})
+            if cell or tools is None:
+                submission = {}
+            elif challenge_id == "center-mismatch":
+                submission = namespace.get("commitment", {})
+            else:
+                submission = solve(namespace["model"], namespace["tokenizer"], dataset, tools) if callable(solve) else namespace.get("submission", {})
         if not isinstance(submission, dict):
             raise ValueError("solve(...) must return a dictionary submission")
         encoded = json.dumps(submission, allow_nan=False)
@@ -99,16 +160,16 @@ def main() -> None:
         result = {
             "result_version": 1,
             "submission": submission,
-            "events": tools.events,
-            "traces": tools.traces,
-            "baseline": tools.evaluate(dataset),
+            "events": tools.events if tools is not None else [],
+            "traces": tools.traces if tools is not None else {},
+            "baseline": None if cell or challenge_id == "center-mismatch" or tools is None else tools.evaluate(dataset),
             "artifacts": capture_figures(),
         }
     except BaseException as error:
         result = {
             "result_version": 1,
             "error": f"{type(error).__name__}: {error}",
-            "traceback": traceback.format_exc(limit=8),
+            "traceback": learner_traceback(error),
             "events": [],
             "traces": {},
             "baseline": None,
@@ -116,6 +177,31 @@ def main() -> None:
         }
     stdout = user_output.getvalue()[-MAX_CAPTURED_OUTPUT:]
     result["stdout"] = stdout
+    plt.close("all")
+    return result
+
+
+def main():
+    folder = Path(os.environ.get("CIRCUIT_JOB_DIR", "/job"))
+    try:
+        if "--kernel" in sys.argv and sys.platform.startswith("linux"):
+            import resource
+            # Allow the virtual mappings required by PyTorch while bounding growth.
+            budget = 4 * 1024**3
+            resource.setrlimit(resource.RLIMIT_AS, (budget, budget))
+        space = workspace()
+        if "--kernel" in sys.argv:
+            for line in sys.stdin:
+                source = json.loads(line)["source"]
+                (folder / "solution.py").write_text(source)
+                import linecache
+                linecache.clearcache()
+                result = execute(source, space, cell=True)
+                print(RESULT_MARKER + json.dumps(result, allow_nan=False), flush=True)
+            return
+        result = execute((folder / "solution.py").read_text(), space)
+    except BaseException as error:
+        result = dict(error=str(error), traceback=learner_traceback(error))
     print(RESULT_MARKER + json.dumps(result, allow_nan=False), flush=True)
 
 

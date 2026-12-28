@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 import selectors
-import shutil
+import hashlib
 import signal
 import subprocess
 import sys
@@ -25,7 +25,7 @@ class RunnerUnavailable(RuntimeError):
     pass
 
 
-def run_code(source: str, challenge_id: str, challenge_data: dict[str, Any]) -> dict[str, Any]:
+def run_code(source: str, challenge_id: str, challenge_data: dict[str, Any], timeout: int = TIME_LIMIT_SECONDS) -> dict[str, Any]:
     if Path(challenge_id).name != challenge_id:
         raise ValueError("invalid challenge id")
     checkpoint = _ensure_checkpoint(challenge_data.get("model", {}).get("name", "prev-token-toy"))
@@ -43,15 +43,17 @@ def run_code(source: str, challenge_id: str, challenge_data: dict[str, Any]) -> 
         (job_dir / "challenge.json").write_text(json.dumps(public_challenge), encoding="utf-8")
         env = _worker_environment(job_dir, checkpoint)
         env["CIRCUIT_CHALLENGE"] = challenge_id
+        if challenge_id == "center-mismatch":
+            env["CIRCUIT_FIRST_MODEL"] = str(_ensure_checkpoint("palindrome-trained"))
         return _run_bounded(
             [sys.executable, str(ROOT / "worker" / "entrypoint.py")],
-            TIME_LIMIT_SECONDS,
+            timeout,
             env=env,
             cwd=job_dir,
         )
 
 
-def run_grade(payload: dict[str, Any]) -> dict[str, Any]:
+def run_grade(payload: dict[str, Any], timeout: int = TIME_LIMIT_SECONDS) -> dict[str, Any]:
     checkpoint = _ensure_checkpoint(payload.get("model_name", "prev-token-toy"))
     jobs = ROOT / "var" / "jobs"
     jobs.mkdir(parents=True, exist_ok=True)
@@ -60,7 +62,7 @@ def run_grade(payload: dict[str, Any]) -> dict[str, Any]:
         (job_dir / "grading.json").write_text(json.dumps(payload), encoding="utf-8")
         result = _run_bounded(
             [sys.executable, str(ROOT / "worker" / "grader_entrypoint.py")],
-            TIME_LIMIT_SECONDS,
+            timeout,
             env=_worker_environment(job_dir, checkpoint),
             cwd=job_dir,
         )
@@ -74,6 +76,23 @@ def run_grade(payload: dict[str, Any]) -> dict[str, Any]:
 def _ensure_checkpoint(model_name: str) -> Path:
     if Path(model_name).name != model_name:
         raise ValueError("invalid checkpoint model name")
+    from .palindrome_data import DIGEST, REPLICAS
+    packaged = {"palindrome-trained": (BACKEND / "circuit_api/checkpoints/palindrome-machine.pt", DIGEST),
+                **{name: (BACKEND / f"circuit_api/checkpoints/replicas/{name}.pt", digest) for name, digest in REPLICAS.items()}}
+    if model_name in ("foundation-copy", "foundation-induction"):
+        for suffix in ("", "-transfer"):
+            path = BACKEND / f"circuit_api/checkpoints/{model_name}{suffix}.pt"
+            manifest = path.with_suffix(".provenance.json")
+            if not manifest.is_file():
+                raise RunnerUnavailable(f"Missing model provenance for {path.name}")
+            packaged[path.stem] = (path, json.loads(manifest.read_text())["sha256"])
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != packaged[path.stem][1]:
+                raise RunnerUnavailable(f"Restore the original {path.name} checkpoint.")
+    if model_name in packaged:
+        path, digest = packaged[model_name]
+        if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise RunnerUnavailable(f"Restore the original {model_name} checkpoint before running.")
+        return path
     checkpoint = ROOT / "var" / "models" / f"{model_name}-v{CHECKPOINT_REVISION}.pt"
     if checkpoint.is_file():
         return checkpoint
@@ -86,17 +105,6 @@ def _ensure_checkpoint(model_name: str) -> Path:
                 "ov-path-toy": build_checkpoint, "patching-toy": build_checkpoint,
                 "induction-toy": build_induction_checkpoint, "ioi-toy": build_ioi_checkpoint}
     builder = builders.get(model_name)
-    if model_name == "palindrome-trained":
-        packaged = BACKEND / "circuit_api" / "checkpoints" / "palindrome-machine.pt"
-        if packaged.is_file():
-            shutil.copy2(packaged, checkpoint)
-            provenance = packaged.with_suffix(".provenance.json")
-            if provenance.is_file():
-                shutil.copy2(provenance, checkpoint.with_suffix(".provenance.json"))
-            return checkpoint
-        from .palindrome import train_checkpoint
-        train_checkpoint(str(checkpoint), epochs=80, examples=10_000)
-        return checkpoint
     if builder is None:
         raise RunnerUnavailable(f"No checkpoint builder is registered for {model_name}.")
     builder(str(checkpoint))
@@ -105,6 +113,11 @@ def _ensure_checkpoint(model_name: str) -> Path:
 
 def _worker_environment(job_dir: Path, checkpoint: Path) -> dict[str, str]:
     env = os.environ.copy()
+    env["OMP_NUM_THREADS"] = "1"
+    if checkpoint.name.startswith(("foundation-", "machine-", "palindrome-machine")):
+        # These models have a local alphabet and weights. No Hub requests or logins.
+        env.update(HF_HUB_OFFLINE="1", HF_DATASETS_OFFLINE="1", WANDB_MODE="disabled",
+                   TOKENIZERS_PARALLELISM="false", OPENBLAS_NUM_THREADS="1")
     env["PYTHONPATH"] = str(BACKEND) + os.pathsep + env.get("PYTHONPATH", "")
     env["CIRCUIT_JOB_DIR"] = str(job_dir)
     env["CIRCUIT_CHECKPOINT"] = str(checkpoint)

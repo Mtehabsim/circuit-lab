@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "id": "center-mismatch",
+  "status": "active",
+  "order": 10,
+  "title": "The Center Problem",
+  "difficulty": "Hard",
+  "category": "Open investigation",
+  "model": {
+    "name": "machine-a",
+    "layers": 3,
+    "heads": 4,
+    "d_model": 48
+  },
+  "description": "A new machine, trained the same way, behaves differently when the mismatch sits near the center. Does your earlier explanation still hold?",
+  "behavior": "The machine reads A–H and scores the final EOS marker. Positive margin means it accepts the string as a palindrome.",
+  "task_goal": "Decide what evidence would answer the question, commit to predictions, and let fresh cases judge them.",
+  "metric": "EOS margin = palindrome logit − other logit",
+  "examples": [],
+  "example_note": "",
+  "learning_objectives": [
+    "Characterize a behavior well enough to predict it without the model",
+    "Design a comparison that changes one thing",
+    "State rival predictions that a measurement can separate",
+    "Use a refuted hypothesis to choose the next experiment"
+  ],
+  "tools": [
+    "model.lens (TransformerLens)",
+    "model.run_with_hooks(text, hooks)",
+    "rehearse(trial)"
+  ],
+  "hints": [
+    "Write down two different stories that would both produce this anomaly. Where in the model, or on which strings, do they disagree?",
+    "Compare strings that are identical except for one letter. What would you need to hold fixed before blaming that letter's position?",
+    "Suppose an internal edit changes the verdict. What other edit of the same size should leave it alone if you are right?",
+    "If a result refutes you, list everything else that could have produced it. The next experiment should split that list."
+  ],
+  "starter_code": "# The machine wrongly accepts many strings whose only mismatch is near the center.\n# Does your earlier explanation still hold? What you test, and how, is up to you.\n\ndef margin(machine, text):\n    logits, cache = machine.lens.run_with_cache(text)\n    return float(logits[0, -1, 1] - logits[0, -1, 0])\n\nprint(len(dataset), \"strings. Four that are not palindromes:\")\nprint(\"Text          This machine  First machine\")\nfor row in [r for r in dataset if not r[\"palindrome\"]][:4]:\n    t = row[\"text\"]\n    print(f\"{t:13} {margin(model, t):+12.2f} {margin(first_model, t):+14.2f}\")\n",
+  "submission_schema": {},
+  "grading_contract": [],
+  "tool_reference": [
+    {
+      "name": "model.lens",
+      "type": "TransformerLens HookedTransformer",
+      "description": "Use this copy for the same hooks and caches as Foundations. It keeps the batch axis. Each string gets BOS and EOS. Read the decision at EOS, position len(text) + 1 in a batch padded on the right. The original model remains available for earlier scripts. Edits to either copy stay separate. Use first_model.lens for the comparison checkpoint.",
+      "example": "lens = model.lens\nprint(lens.cfg.n_layers, lens.cfg.n_heads)\nprint(lens.to_str_tokens(\"DAD\"))\nlogits, cache = lens.run_with_cache(\"DAD\")\nprint(logits[0, -1])  # other, palindrome\nprint(cache[\"pattern\", 0].shape)  # [1, 4, 5, 5]\nprint(cache[\"result\", 0].shape)   # [1, 5, 4, 48]\nprint(cache[\"post\", 0].shape)     # [1, 5, 96]"
+    },
+    {
+      "name": "model.lens.run_with_hooks(text, fwd_hooks=...)",
+      "type": "logits [batch, position, 2]",
+      "description": "Use named hooks with an activation and a HookPoint. Return a replacement to intervene. The model has pre-attention and pre-MLP LayerNorm, then a linear classifier with no final normalization. Decode residuals with lens.W_U and lens.b_U.",
+      "example": "from transformer_lens import utils\n\ndef watch(x, hook):\n    print(hook.name, x.shape)\n\nsite = utils.get_act_name(\"mlp_out\", 1)\nscores = model.lens.run_with_hooks(\n    \"DAD\", fwd_hooks=[(site, watch)]\n)\nprint(scores[0, -1])"
+    },
+    {
+      "name": "Forward hooks in trial arms",
+      "type": "fwd_hooks",
+      "description": "Return a list of (name, callback) pairs under fwd_hooks in each arm to replay a TransformerLens intervention. Use one callback per named site. Supported sites are q, k, v, attn_scores, pattern, result, resid_pre, resid_mid, post, mlp_out and resid_post. Each callback gets a batch of one. The grader independently replays your recorded edits. Existing arms using hooks dictionaries still work.",
+      "example": "from transformer_lens import utils\n\ndef make_arm(text, layer, head):\n    def silence(x, hook):\n        y = x.clone()\n        y[0, -1, head] = 0\n        return y\n\n    site = utils.get_act_name(\"result\", layer)\n    return {\"text\": text, \"fwd_hooks\": [(site, silence)]}\n\n# Check the arm in a public run before using it in trial.\narm = make_arm(dataset[0][\"text\"], 0, 0)\nscores = model.lens.run_with_hooks(arm[\"text\"], fwd_hooks=arm[\"fwd_hooks\"])\nprint(scores[0, -1])"
+    },
+    {
+      "name": "model",
+      "type": "transformer",
+      "description": "The machine under investigation. 3 layers, 4 heads, width 48, 96 neurons per MLP. It was trained on strings of 3–12 letters."
+    },
+    {
+      "name": "first_model",
+      "type": "transformer",
+      "description": "The Palindrome Machine from investigation 01, for comparison."
+    },
+    {
+      "name": "dataset",
+      "type": "list of dicts",
+      "description": "Strings of 6–12 letters as {'text', 'palindrome'}. Most have exactly one mismatch, at a random location with a random letter."
+    },
+    {
+      "name": "model.run_with_hooks(text, hooks={})",
+      "type": "logits, cache",
+      "description": "Read or change any activation. cache[site, layer] holds a tensor. hooks maps (site, layer) to a function that receives a copy, and edits it in place or returns a replacement.",
+      "example": "logits, cache = model.run_with_hooks(text)\n\ndef edit(x):      # a copy of this activation\n    x[2] = 0      # change it in place\nafter, _ = model.run_with_hooks(text, {('mlp_out', 1): edit})"
+    },
+    {
+      "name": "Positions",
+      "type": "convention",
+      "description": "BOS is 0, the letter text[i] is i + 1, and EOS is len(text) + 1. Read the verdict at EOS as logits[-1, 1] − logits[-1, 0]."
+    },
+    {
+      "name": "Attention sites",
+      "type": "[head, position, …]",
+      "description": "'q', 'k', 'v' are [4, n+2, 12]. 'scores' and 'pattern' are [4, query, key], before and after softmax. 'head_out' is [4, n+2, 48], what each head adds to the residual."
+    },
+    {
+      "name": "Residual and MLP sites",
+      "type": "[position, …]",
+      "description": "'resid_pre', 'resid_mid' (after attention) and 'resid_post' are [n+2, 48]. 'mlp_post' is [n+2, 96] neuron activations. 'mlp_out' is [n+2, 48]."
+    },
+    {
+      "name": "Weights",
+      "type": "tensors",
+      "description": "model.W_Q, W_K, W_V, W_O are indexed [layer, head]. Also model.embedding, model.position, model.ln_attn, model.ln_mlp and model.unembed."
+    },
+    {
+      "name": "predict(text)",
+      "type": "function you write",
+      "description": "Return True if you expect the machine to accept the string. It is tested on fresh single-mismatch strings without access to the machine.",
+      "example": "def predict(text):\n    return False      # True if you expect it to be accepted"
+    },
+    {
+      "name": "trial(model, rng)",
+      "type": "function you write",
+      "description": "Return two arms. Each needs text and either a TransformerLens fwd_hooks list or a hooks dictionary. Return None to skip a case. Draw randomness from rng. Include donor when copying from another text so the grader can check the comparison.",
+      "example": "def trial(model, rng):\n    # Build one case. Return None to skip it.\n    return [\n        {'text': ..., 'donor': ..., 'hooks': {...}},\n        {'text': ..., 'donor': ..., 'hooks': {...}},\n    ]"
+    },
+    {
+      "name": "Controlled comparisons",
+      "type": "credit criteria",
+      "description": "Each receiver has one mismatch. Copy a whole head row, MLP output or fixed neuron subset at the changed letter, its mirror or EOS. Use a donor differing only at one side of that mismatch. Keep the side and edit recipe fixed across cases. Zero ablations can serve as controls. Other edits are exploratory. For an internal comparison use identical strings in both arms. For an input comparison keep the edit and other audited factors matched within pairs."
+    },
+    {
+      "name": "Mediation",
+      "type": "pathway test",
+      "description": "Copy the same sender in both arms. In just one, also restore a downstream component from the unedited receiver. The source effect must exceed 1 logit in magnitude and 2 SE. The paired reduction in absolute effect must be positive even after subtracting 2 SE. This tests dependence under the intervention."
+    },
+    {
+      "name": "predict_activation(old, new, weights, sender)",
+      "type": "function you write for mediation",
+      "description": "Given normalized receiver and donor inputs through the sender position [positions, 48], predict donor minus receiver at the last position on 24 fresh center pairs. No model. sender contains site, layer, indices, position and side. For h selected heads the supplied weights q,k,v are [h,48,12] and o is [h,12,48]. Return [h,12] for q/k/v, [h,positions] for scores or pattern, [h,48] for head_out. For MLPs use up [48,96], GELU and down [96,48]. Return selected neuron differences for mlp_post or [48] for mlp_out. Absolute tolerance 0.0001. Include this function in the same script as trial()."
+    },
+    {
+      "name": "Reading results",
+      "type": "uncertainty",
+      "description": "The contrast mean ±2 standard errors must fit entirely inside one prediction and outside the other. That includes a prediction of little or no difference, such as [-1, 1]. Partial overlap is inconclusive. At least one donor transfer must move the mean margin by more than 1 logit and 2 SE. The center must be tested in at least 90% of one arm's cases."
+    },
+    {
+      "name": "Contrast",
+      "type": "measurement",
+      "description": "An arm's effect is its edited margin minus its unedited margin. The contrast is the first arm's effect minus the second's, averaged over 60 fresh cases."
+    },
+    {
+      "name": "commitment",
+      "type": "dict you write",
+      "description": "question, hypothesis and rival are sentences. predicts and rival_predicts are [low, high] ranges for the contrast, in logits, and may not overlap. Each range makes one claim: little or no difference (within ±5), or a difference on one side of zero (up to 100). Optional arms names your two arms.",
+      "example": "commitment = {\n    \"question\": \"\",\n    \"arms\": [\"\", \"\"],          # names for your two arms\n    \"hypothesis\": \"\",\n    \"predicts\": [low, high],   # first arm minus second, in logits\n    \"rival\": \"\",\n    \"rival_predicts\": [low, high],\n}"
+    },
+    {
+      "name": "rehearse(trial)",
+      "type": "design check",
+      "description": "Runs 60 practice cases and reports what each arm edits and how the arms differ. It keeps the contrast hidden so you can predict it first."
+    },
+    {
+      "name": "What is graded from",
+      "type": "note",
+      "description": "Testing starts fresh and keeps imports, functions and literal constants. Build anything else inside a function."
+    },
+    {
+      "name": "torch, np, plt, math, random",
+      "type": "modules",
+      "description": "Call plt.show() to display figures. A run may take up to 60 seconds."
+    }
+  ],
+  "public_dataset": [],
+  "hidden_dataset": [],
+  "explanation": {},
+  "milestones": []
+}

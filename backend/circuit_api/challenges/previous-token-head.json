@@ -138,7 +138,7 @@
       "ii"
     ]
   ],
-  "order": 1,
+  "order": 11,
   "task_goal": "Find the layer and head that carry the previous token, then demonstrate that ablating it damages the target behavior.",
   "starter_code": "def solve(model, tokenizer, dataset, tools):\n    # Average each head\u2019s ablation effect across public examples.\n    scores = []\n    for layer in range(model.n_layers):\n        for head in range(model.n_heads):\n            drops = [tools.ablate_head(item[\"tokens\"], layer, head)[\"drop\"] for item in dataset]\n            scores.append((sum(drops) / len(drops), layer, head))\n    _, layer, head = max(scores)\n    print(\"Top candidates:\", sorted(scores, reverse=True)[:5])\n    return {\"components\": [{\"type\": \"attention_head\", \"layer\": layer, \"head\": head}]}\n",
   "schema_version": 1,

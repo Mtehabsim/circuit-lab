@@ -1,6 +1,9 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from circuit_api import db, main
+from circuit_api.foundations import EXERCISES
 from circuit_api.challenge_store import get_challenge, validate_challenges
 
 
@@ -18,10 +21,10 @@ def test_challenge_endpoint_never_sends_hidden_examples(tmp_path, monkeypatch):
 def test_all_versioned_challenges_validate_and_list_in_curriculum_order():
     challenges = validate_challenges()
 
-    assert len(challenges) == 7
+    assert len(challenges) == 8 + len(EXERCISES)
     assert [item["order"] for item in challenges] == sorted(item["order"] for item in challenges)
     assert all(item["schema_version"] == 1 for item in challenges)
-    assert [item["id"] for item in challenges if item["status"] == "active"] == ["palindrome-machine"]
+    assert [item["id"] for item in challenges if item["status"] == "active"] == [*EXERCISES, "palindrome-machine", "center-mismatch"]
     assert get_challenge("../pyproject") is None
 
 
@@ -86,28 +89,14 @@ def test_drafts_are_saved_per_session_and_challenge(tmp_path, monkeypatch):
 
 def test_palindrome_mission_runs_and_submits_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "palindrome-flow.sqlite3")
-    source = """import matplotlib.pyplot as plt
-
-def evaluate_by_length(model, samples):
-    result = {}
-    for row in samples:
-        tokens = row["tokens"]
-        bucket = result.setdefault(len(tokens), {"correct": 0, "total": 0, "accuracy": 0.0})
-        bucket["correct"] += int(int(model(tokens)[-1].argmax()) == model.target_id(tokens))
-        bucket["total"] += 1
-    for bucket in result.values():
-        bucket["accuracy"] = bucket["correct"] / bucket["total"]
-    return result
-
-print("Public accuracy:", tools.evaluate(dataset))
-print("Reference mounted:", "explanation" in challenge)
-plt.plot(sorted(evaluate_by_length(model, dataset)))
-plt.show()
-submission = {"hypothesis": "I am characterizing accuracy by length."}
+    source = """print("Reference mounted:", "explanation" in challenge)
+assert not triples
+plt.plot([1, 2])
+submission = {"mistake": "HGGG", "control": "HGGA"}
 """
     with TestClient(main.app) as client:
         challenge_list = client.get("/api/challenges").json()
-        assert [item["id"] for item in challenge_list] == ["palindrome-machine"]
+        assert [item["id"] for item in challenge_list] == [*EXERCISES, "palindrome-machine", "center-mismatch"]
         challenge = client.get("/api/challenges/palindrome-machine").json()
         initial_progress = client.get("/api/missions/palindrome-machine/progress", params={"session_id": "palindrome"}).json()
         run = client.post("/api/runs", json={"challenge_id": "palindrome-machine", "session_id": "palindrome", "source": source})
@@ -118,9 +107,9 @@ submission = {"hypothesis": "I am characterizing accuracy by length."}
         journal = client.get("/api/sessions/palindrome/runs").json()
 
     assert grade.status_code == 200, grade.text
-    assert initial_progress["next_milestone_id"] == "behavior"
+    assert initial_progress["next_milestone_id"] == "discover"
     assert grade.json()["passed"] and grade.json()["score"] == 10
-    assert grade.json()["progress"]["next_milestone_id"] == "attention"
+    assert grade.json()["progress"]["next_milestone_id"] == "characterize"
     assert "explanation" not in grade.json()
     assert journal[0]["source"] == source
     assert journal[0]["result"]["artifacts"]
@@ -138,9 +127,29 @@ def test_palindrome_unlocks_milestones_and_reveals_solution_only_by_choice(tmp_p
         challenge = client.get("/api/challenges/palindrome-machine").json()
 
     assert locked_attempt.status_code == 409
-    assert progress_before["next_milestone_id"] == "behavior"
+    assert progress_before["next_milestone_id"] == "discover"
     assert progress_before["milestones"][0]["unlocked"]
     assert early_reveal["explanation"]["canonical_solution"]
     assert progress_after["status"] == "solution_revealed"
     assert progress_after["completed_independently"] is False
     assert "explanation" not in challenge
+
+def test_researcher_full_journey_through_real_workers(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "journey.sqlite3")
+    source = (Path(__file__).resolve().parents[2] / "docs/research/palindrome_solution.py").read_text()
+    mission = "palindrome-machine"
+    session = {"session_id":"researcher"}
+    with TestClient(main.app) as client:
+        for step in get_challenge(mission)["milestones"]:
+            run = client.post("/api/runs", json={**session, "challenge_id":mission, "source":source}).json()
+            assert run["status"] == "complete", run
+            payload = {**session,"run_id":run["run_id"],"milestone_id":step["id"]}
+            result = client.post("/api/submissions", json=payload).json()
+            assert result["passed"], result
+            assert ("explanation" in result) == (step["id"] == "defense")
+            assert client.post("/api/submissions",json=payload).status_code == 409
+        restored = client.get(f"/api/missions/{mission}/progress",params=session).json()
+        assert restored["completed_independently"] and restored["earned_points"] == 100
+        assert len(restored["explanation"]["canonical_solution"]) > 1000
+        assert len(client.get("/api/sessions/researcher/runs").json()) == 6
+        assert client.post(f"/api/missions/{mission}/reveal", json=session).json()["progress"]["completed_independently"]

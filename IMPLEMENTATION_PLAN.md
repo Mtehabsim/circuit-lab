@@ -1,30 +1,78 @@
 # CircuitLab implementation status
 
-## Palindrome Machine: current state
+Follow the [product review](docs/PALINDROME_PRODUCT_REVIEW.md) and [reassessment](docs/PALINDROME_REASSESSMENT.md). The optional Foundations sequence precedes both research missions. The human pilot remains outstanding.
 
-- [x] Independently generated task data and seeded, trained checkpoint with recorded provenance.
-- [x] Monaco/Python research editor, runnable scripts, bounded outputs, Matplotlib artifacts, and separate Run/Submit flows.
-- [x] Activation cache for attention patterns/logits, Q/K/V, head outputs, residuals, and MLP activations. `run_with_cache()` now reuses one model trace.
-- [x] Independent reference investigation covering controlled behavior probes, QK pair statistics, attention, head/MLP ablations, matched component/control patching, and readout-state localization. Reproduce with `cd backend && uv run python ../docs/research/palindrome_experiments.py`.
-- [x] Six sequential milestones with 10/15/15/25/20/15 point weights: behavior metric, attention statistic, causal ablation, raw QK/OV tensor operations, target/control component patching, and hidden comparison against an alternative.
-- [x] Private replay checks learner-defined functions on held-out model tensors and synthetic tensors. Learner-reported effect numbers are not used as measurements.
-- [x] Explicit reference reveal; unsuccessful submission does not reveal the walkthrough. Early reveal is recorded distinctly from independent completion.
-- [x] Journal stores code/output/events/figures and optional hypothesis, expected result, and notes; two runs can be compared.
-- [x] Adversarial tests for shallow head sweeps, wrong IDs, broad intervention lists, fabricated metrics, final-residual replacement, tensor formula correctness, false predictions, and an alternative MLP hypothesis.
-- [x] Backend suite and frontend production build validated (see the implementation commit and test output).
+## Foundations and problem list
 
-## Scientific limits
+- [x] List ten problems in difficulty order with topic, search, filters, bookmarks and session progress.
+- [x] Train two-layer, ten-head copy and induction checkpoints and separate transfer replicas. Document routing supervision and the copy control.
+- [x] Provide eight executable exercises with progressive hints, gated walkthroughs, notebook support and independent graded replay.
+- [x] Exercise each starter, worked solution and shortcut controls through Python workers. Verify search, bookmarking, Run, Submit, progression and both research missions in Chrome.
+- [x] Give each Foundations problem a concrete purpose, typed parameters and returns, two checkpoint-tested examples, a Learn tab with runnable cells, and separate API and Editorial tabs.
+- [x] Verify both read-only hook and cache solutions in Chrome. Check print-only feedback, draft preservation, early reveal and mobile navigation. Test each editorial implementation against the independent grader.
+- [x] Use TransformerLens across Foundations, including batched hooks, activation caches, projections and interventions. Compare public and transfer weights against the independent PyTorch implementation.
+- [x] Expose TransformerLens copies of all five research classifiers, preserve existing experiments and replay named TransformerLens interventions in The Center Problem.
 
-The measured checkpoint supports a partial account: L0H0/L0H1's QK scores at selected mirrored pairs respond to a controlled mismatch; those heads and MLP0 causally affect task accuracy; component-output patches at the changed token move the class margin more than a paired position control but rarely restore the label; late EOS residual patching restores the decision more often and is only readout localization. This does not establish a complete QK/OV/pathway circuit. More granular token-versus-position QK decomposition and path patching remain open research work. Scores verify specific code and intervention contracts, not unique prose explanations.
+## Phase 1 — Establish the baseline
 
-The current editor starts a fresh bounded Python subprocess for each run. The journal preserves experiments, but variables do not persist across runs. A persistent kernel is secondary to the scientific milestone work and requires kernel lifecycle and stronger isolation.
+- [x] Verify the bundled weights by digest and retain the original benchmark.
+- [x] Generate balanced single-edit diagnostics with disjoint lengths. Audit errors, training overlap, exact mismatch counts and later cohort reuse.
+- [x] Reproduce the exhaustive short-string audit, deployment-independent reference tables and checkpoint settings.
 
-Local execution and grading are trusted-user development processes, not OS/container security sandboxes. Do not expose them to untrusted public users. Hosted execution requires a separate isolated runner with filesystem/network controls, dependency policy, resource limits, and private grading assets unavailable to learner code.
+## Phase 2 — Make the opening experiment useful
 
-## Next work
+- [x] Start with the DAD, DAE and DAG discrepancy and a short runnable margin probe. Validate a new mistake and correctly rejected sibling.
+- [x] Keep Python central. Support selection runs, resizable output, integrated API search, progressive hints, draft restoration, undo and journal comparison.
+- [x] Grade run snapshots, show failed checks and reserve the full walkthrough and worked code for completion or explicit reveal.
 
-Do not add another algorithmic challenge until the Palindrome mission has been reviewed in its running form. Remaining depth work is to independently evaluate whether a more informative training seed/configuration yields a tractable but genuinely learned mechanism, and to extend the existing milestone contracts only where a claim can be quantitatively replayed. A future First Unique Character mission should use a separately trained model and the same provenance/research-quality gates.
+## Phase 3 — Connect the causal tests
 
-## Curriculum alignment
+- [x] Grade error counts, matched attention contrasts and paired head ablations. Carry the chosen head into subsequent steps.
+- [x] Verify QK and OV changes on the checkpoint. Isolate routing and value effects with mixed writes. Replay forward, reverse and control transfers for two heads.
+- [x] Record two competing accounts, a falsifier, a signed numerical forecast and a prediction about pattern versus value effects. Test on new longer prefixes and support revision. Track partial credit for reproducible measurements.
+- [ ] Calibrate teaching thresholds independently with learners. Current criteria are provisional.
 
-See [`docs/ARENA_SKILL_COVERAGE.md`](docs/ARENA_SKILL_COVERAGE.md) for the seven-problem skill map, original-content boundary, and current Palindrome milestone verification.
+## Phase 4 — Test transfer
+
+- [x] Exercise Chrome, the real API and Python workers. Cover stale runs, failed submissions, reloads, journal, reference gating and a revised forecast on fresh inputs.
+- [x] Measure local iteration time and reproduce a new inner-edit investigation in plain Python.
+- [ ] Observe five Python/PyTorch learners unaided. Record assistance separately and apply the proposed four-of-five transfer gate.
+
+## Phase 5 — Remove the training wheels
+
+- [x] Add an open investigation with a question, criteria and no prescribed method.
+- [x] Assign an unseen replica per session. Verify that each of the four is solvable and that a copied solution does not complete another.
+- [ ] Add an intermediate section only if two or more pilot learners stop at the jump.
+
+## Phase 6 — Investigate the pathway
+
+- [x] Support every intervention through one activation hook.
+- [x] Study the center anomaly on five machines, with sites chosen and confirmed on separate samples. See the [debrief](docs/research/CENTER_REFERENCE.md).
+- [x] Test the training cause by retraining four seeds with evenly drawn replacement letters.
+- [x] Grade whether a later component carries an earlier effect.
+- [ ] Trace single later heads, and explain why center comparisons fail even with evenly drawn letters.
+
+## Phase 7 — Grade scientific claims
+
+- [x] Freeze the script, hypothesis, rival and ranges before measurement. Measure on fresh cases in a trusted process.
+- [x] Audit confounds and give fair refutations full credit.
+- [x] Block call-order predictions, arbitrary margin shifts and dummy holds. Require controlled paired attenuation and fully contained directional intervals.
+- [x] Require an executable natural activation prediction on 24 new pairs. Replay checkpoint-specific designs with `docs/research/check_center.py`.
+- [ ] Calibrate thresholds with learners. Current values are our judgment.
+
+## Phase 8 — Research workspace
+
+- [x] Export a script, a runnable notebook and a report with frozen predictions.
+- [x] Add persistent cells, ordered reruns and restart, with clean submission replay. Separate drafts, journals, reports and saved attempts by checkpoint.
+- [x] Show latest and best behavior separately, preserve prior code and tag each scored attempt with its checkpoint, seed and revision.
+- [ ] Isolate execution before anyone untrusted uses it.
+
+## Phase 9 — Learner validation
+
+- [x] Prepare the [protocol](docs/pilot/PROTOCOL.md), scoring sheet and two unfamiliar machines for a before and after comparison.
+- [x] Reproduce all 3,000 example labels and verdicts outside the app with `verify_kits.py`.
+- [ ] Observe five real participants. No volunteers are available yet. The software preflight provides no evidence of learning.
+
+## Release boundary
+
+Use only for trusted local work. Learner functions and reference calculations run in separate processes with the same OS permissions. Before any public release, isolate execution, restrict file and network access and enforce resource and concurrency limits. No hosted runner has been deployed.
