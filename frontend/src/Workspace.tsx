@@ -67,6 +67,8 @@ export function Workspace({lab,header,aside,tools,evidence,empty,asideRef,dialog
   const runAll=()=>many?runCells(1,parts.length,true):run(code)
   const runActive=()=>many?runCells(active,active):run(code)
   const ran=Object.entries(outputs)
+  // It arrives with whichever cell ran first, and later cells must not hide it.
+  const notice=entry?.result.notice||ran.find(([,r])=>r.result.notice)?.[1].result.notice
   const number=entry?.result.cell?entry.result.cell_number||1:0
   const live=!!number&&outputs[number]?.run_id===entry?.run_id
   // A missing name usually means an earlier cell has not run since variables were cleared.
@@ -172,7 +174,7 @@ export function Workspace({lab,header,aside,tools,evidence,empty,asideRef,dialog
               ed.onDidFocusEditorText(()=>setTyping(true));ed.onDidBlurEditorText(()=>{setTyping(false);leave(false)})
               ed.onDidChangeCursorPosition(e=>setLine(e.position.lineNumber));ed.onDidChangeCursorSelection(e=>{setSelection(ed.getModel()?.getValueInRange(e.selection)||'');setPicked(e.selection.startLineNumber)})}}
             options={{ariaLabel:'Python editor. Press Escape, then Tab, to leave.',readOnly:locked,minimap:{enabled:false},fontSize:14,lineHeight:23,wordWrap:'on',automaticLayout:true,tabSize:4,detectIndentation:false,insertSpaces:true,autoIndent:'full',scrollBeyondLastLine:false,padding:{top:16}}}/></div>
-          <div className="status"><span title={many?'Cells share variables for up to 15 minutes of inactivity.':'Add a cell from the menu to keep variables between runs.'}>{many&&`Cell ${active} of ${parts.length} · `}{state}</span><span>{leaving?'Tab now leaves the editor':typing?'Esc, then Tab leaves the editor':'Saved in this browser'}</span></div>
+          <div className="status"><span title={many?'Cells share variables for up to 15 minutes of inactivity.':'Add a cell from the menu to keep variables between runs.'}>{many&&`Cell ${active} of ${parts.length} · `}{state}</span><span>{leaving?'Tab now leaves the editor':typing?'Esc, then Tab leaves the editor':hosted?'Saved to your account':'Saved in this browser'}</span></div>
         </section>
         <Divider label="Height of the results" value={outputSize} min={15} max={76} set={setOutputSize} drag={e=>move(e,false)} off={lab.layout!=='both'}/>
         <section className="results">
@@ -182,7 +184,7 @@ export function Workspace({lab,header,aside,tools,evidence,empty,asideRef,dialog
               <button key={id} aria-pressed={lab.layout===id} onClick={()=>lab.setLayout(id)}>{label}</button>)}</div></nav>
           <div className="scroll" key={panel+entry?.run_id+entry?.result.grade?.milestone_id}>
             {panel!=='Output'?evidence:!entry?<div className="empty"><Terminal size={18}/><div>{empty}</div></div>:<>
-              {entry.result.notice&&<p className="notice">{entry.result.notice}</p>}
+              {notice&&<p className="notice">{notice}</p>}
               {!(live&&together)&&<Output r={entry.result}/>}
               {!!skipped.length&&<div className="offer"><p>{skipped.length>1?'Cells '+skipped.join(', ')+' have':'Cell '+skipped[0]+' has'} not run since you last changed {skipped.length>1?'them':'it'} or cleared variables.</p>
                 <button className="outline" disabled={locked} onClick={()=>runCells(1,number,true)}>Run cells 1 to {number}</button></div>}

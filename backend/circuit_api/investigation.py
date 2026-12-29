@@ -185,8 +185,10 @@ def measure(model, arm):
             nonlocal decision
             # Native Lens and the PyTorch reference can differ by a few ulps.
             # Keep the reference's own values everywhere the hook did nothing.
-            value = recorded if selected is None else torch.where(selected, recorded, x)
-            if value.shape != x.shape or torch.isnan(value).any() or (name != "scores" and not torch.isfinite(value).all()):
+            # Compare shapes first. torch.where would stretch mismatched ones, to any size.
+            fits = recorded.shape == x.shape and (selected is None or selected.shape == x.shape)
+            value = recorded if selected is None or not fits else torch.where(selected, recorded, x)
+            if not fits or value.shape != x.shape or torch.isnan(value).any() or (name != "scores" and not torch.isfinite(value).all()):
                 raise Invalid(f"The {name} edit on layer {layer} must keep shape {list(x.shape)} and finite values.")
             if layer == model.n_layers - 1 and name in ("resid_mid", "resid_post") and not _same(x[-1], value[-1]):
                 decision = True
@@ -427,6 +429,27 @@ def unpack(value):
     return torch.frombuffer(data, dtype=DTYPES[value["dtype"]]).reshape(shape).clone()
 
 
+def check_recorded(data, count, repeats):
+    """Trials arrive from learner code, which can bypass record_trials. Apply its rules again on this side."""
+    def text(value):
+        return isinstance(value, str) and 3 <= len(value) <= 12 and set(value) <= set(ALPHABET)
+
+    def edit(value):
+        site, layer, tensor, *selected = value
+        return (site in SITES and type(layer) is int and 0 <= layer < 64 and isinstance(tensor, torch.Tensor)
+                and len(selected) <= 1 and all(isinstance(x, torch.Tensor) and x.dtype == torch.bool and x.shape == tensor.shape for x in selected))
+
+    def arm(value):
+        return (set(value) == {"text", "donor", "edits"} and text(value["text"]) and (value["donor"] is None or text(value["donor"]))
+                and isinstance(value["edits"], list) and 1 <= len(value["edits"]) <= 200 and all(map(edit, value["edits"])))
+
+    if not (set(data) == {"trials", "repeats", "tries"} and type(data["tries"]) is int
+            and len(data["trials"]) <= count and len(data["repeats"]) <= repeats
+            and all(set(t) == {"arms"} and len(t["arms"]) == 2 and all(map(arm, t["arms"])) for t in [*data["trials"], *data["repeats"]])):
+        raise ValueError("unexpected trials")
+    return data
+
+
 def collect(source, checkpoint, seed, *, count=TRIALS, repeats=REPEATS, job_kind="trial", texts=None):
     """Run learner code in its own process. Returns recorded arms or predictions."""
     from .runner import job_folder, run_learner
@@ -445,10 +468,7 @@ def collect(source, checkpoint, seed, *, count=TRIALS, repeats=REPEATS, job_kind
             return response["values"]
         # Plain text only. A pickle or a file written by the learner's process could attack the grader.
         try:
-            data = unpack(response["trials"])
-            if not all(isinstance(data[key], list) for key in ("trials", "repeats")) or not isinstance(data["tries"], int):
-                raise ValueError
-            return data
+            return check_recorded(unpack(response["trials"]), count, repeats)
         except Exception as error:
             raise Invalid("The experiment did not return its trials. Remove anything that prints results in the platform's own format.") from error
 

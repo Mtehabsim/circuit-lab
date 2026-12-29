@@ -11,7 +11,7 @@ import pytest
 
 from circuit_api import db, kernel, sandbox
 from circuit_api.challenge_store import get_challenge
-from circuit_api.runner import RunnerUnavailable, run_code
+from circuit_api.runner import RunnerUnavailable, run_code, run_grade
 
 pytestmark = pytest.mark.skipif(sandbox.mode() != "docker", reason="set CIRCUIT_SANDBOX=docker on a server with the learner image")
 CHALLENGE = "previous-token"
@@ -29,6 +29,7 @@ def containers():
 def nothing_left_running():
     yield
     kernel.shutdown()
+    sandbox.drop_spares()
     deadline = time.monotonic() + 15
     while containers() and time.monotonic() < deadline:
         time.sleep(0.5)
@@ -64,7 +65,7 @@ for root, _, files in os.walk("/"):
         if name.endswith((".sqlite3", ".env")) or name in ("held_out.py", "grader.py", "foundation_grader.py", "foundation_editorials.py",
                                                             "foundations.py", "challenge_store.py", "palindrome_research.py", "accounts.py"):
             if "/site-packages/" not in path: found.append(path)
-        if root.startswith(("/app", "/input", "/job", "/models")) and name.endswith((".json", ".py")):
+        if root.startswith(("/app", "/job", "/models")) and name.endswith((".json", ".py")):
             text = open(path).read()
             # Joined here so that this script does not find itself.
             if '"hidden_' + 'dataset":' in text or '"expla' + 'nation": {{"' in text: found.append(path)
@@ -93,20 +94,15 @@ for target in [("1.1.1.1", 443), ("172.17.0.1", 22), ("169.254.169.254", 80), ("
 def test_the_platform_cannot_be_changed():
     result = attack('''
 import os
-for path in ["/app/backend/circuit_api/investigation.py", "/app/worker/entrypoint.py", "/input/solution.py", "/etc/passwd"]:
+for path in ["/app/backend/circuit_api/investigation.py", "/app/worker/entrypoint.py", "/app/probe", "/etc/passwd"]:
     try:
         open(path, "a").write("x"); print("CHANGED", path)
-    except OSError: print("refused")
-import glob
-for path in glob.glob("/models/*"):
-    try:
-        open(path, "ab").write(b"x"); print("CHANGED", path)
     except OSError: print("refused")
 try:
     os.setuid(0); print("CHANGED user")
 except OSError: print("refused")
 ''')
-    assert result["stdout"].count("refused") == 6 and "CHANGED" not in result["stdout"]
+    assert result["stdout"].count("refused") == 5 and "CHANGED" not in result["stdout"]
 
 
 @pytest.mark.parametrize("source", [
@@ -130,7 +126,7 @@ def test_using_up_the_server_stops_only_that_job(source):
 def test_disk_space_is_limited():
     result = attack('''
 written = 0
-for folder in ("/job", "/tmp", "/dev/shm"):
+for folder in ("/job", "/tmp", "/models", "/dev/shm"):
     try:
         with open(folder + "/big", "wb") as f:
             for _ in range(200): written += f.write(b"x" * 1_000_000)
@@ -150,6 +146,47 @@ subprocess.Popen(["sleep", "600"], start_new_session=True, stdin=subprocess.DEVN
 print("left")
 ''')
     assert done["stdout"].strip() == "left"
+
+
+def test_a_killed_grader_leaves_nothing_behind():
+    payload = dict(challenge_id=CHALLENGE, model_name=get_challenge(CHALLENGE)["model"]["name"], seed=1,
+                   source="import time\ndef detect_previous_token_heads(*args):\n    time.sleep(600)")
+    seen, done = [], threading.Event()
+    watcher = threading.Thread(target=lambda: [seen.extend(containers()) or time.sleep(0.3) for _ in iter(done.is_set, True)])
+    watcher.start()
+    # The grader gives learner code 14 seconds, so it is killed first.
+    with pytest.raises(RunnerUnavailable, match="time limit"):
+        run_grade(payload, timeout=12)
+    done.set()
+    watcher.join()
+    assert seen
+    assert containers() == []
+
+
+def test_spares_are_used_once_and_a_dead_one_is_replaced(monkeypatch):
+    monkeypatch.setattr(sandbox, "REFILL_SECONDS", 1)
+    sandbox.keep_spares(2)
+    deadline = time.monotonic() + 60
+    while len(sandbox._spares) < 2 and time.monotonic() < deadline:
+        time.sleep(0.2)
+    time.sleep(sandbox.scaled(12))
+    started = time.monotonic()
+    assert attack("open('/tmp/note', 'w').write('x')\nprint('hi')")["stdout"].strip() == "hi"
+    assert time.monotonic() - started < sandbox.scaled(4), "a ready container should answer quickly"
+    for name in list(sandbox._spares):
+        subprocess.run(["docker", "kill", name], capture_output=True)
+    assert attack("import os\nprint(os.path.exists('/tmp/note'))")["stdout"].strip() == "False"
+
+
+def test_a_full_server_refuses_instead_of_freezing(monkeypatch):
+    monkeypatch.setattr(sandbox, "free_memory", lambda: 500)
+    with pytest.raises(RunnerUnavailable, match="out of memory"):
+        attack("print('hi')")
+
+
+def test_large_results_arrive_whole():
+    result = run_code("import sys\nsys.__stdout__.write('x' * 700_000 + '\\n')\nprint('done')", CHALLENGE, get_challenge(CHALLENGE))
+    assert result["stdout"].strip() == "done"
 
 
 def test_jobs_do_not_share_files():

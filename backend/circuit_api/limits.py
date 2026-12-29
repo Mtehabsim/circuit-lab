@@ -7,11 +7,13 @@ from contextlib import contextmanager
 
 from fastapi import HTTPException
 
+from . import db
 from .identity import hosted
 
 PER_MINUTE = {"run": 30, "submission": 10}
+STORAGE = 200_000_000  # Characters per person. Ordinary use stays far below this.
 PER_DAY = {"run": 1500, "submission": 300}
-WAIT_SECONDS = 45
+WAIT_SECONDS = 90
 _guard = threading.Lock()
 _recent = defaultdict(deque)
 _busy = set()
@@ -36,6 +38,8 @@ def turn(owner, kind):
     if not hosted():
         yield
         return
+    if db.stored(owner) > STORAGE:
+        raise HTTPException(507, "Your account has used all of its storage. Ask the person who invited you to clear some.")
     with _guard:
         if _slots is None:
             _slots = threading.BoundedSemaphore(int(os.environ.get("CIRCUIT_MAX_JOBS", "4")))

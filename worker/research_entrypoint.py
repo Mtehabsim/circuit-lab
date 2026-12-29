@@ -111,4 +111,4 @@ except BaseException as error:
     shown = learner_traceback(error)
     # Without a learner frame, this is our own instruction. Show just the sentence.
     response = json.dumps({"failure": shown if shown.startswith("Traceback") or not isinstance(error, ValueError) else str(error)})
-print("__CIRCUIT_RESULT__=" + response)
+print("__CIRCUIT_RESULT__=" + response, flush=True)

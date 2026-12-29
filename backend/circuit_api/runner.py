@@ -12,16 +12,13 @@ from pathlib import Path
 from typing import Any
 
 from . import sandbox
-from .sandbox import BACKEND, ROOT
+from .sandbox import BACKEND, ROOT, RunnerUnavailable
 
 TIME_LIMIT_SECONDS = int(os.environ.get("CIRCUIT_RUN_TIMEOUT", "20"))
 OUTPUT_LIMIT_BYTES = 1_000_000
 ITEM_LIMIT = 2_000_000
+TEXT_LIMIT = 100_000
 CHECKPOINT_REVISION = 3
-
-
-class RunnerUnavailable(RuntimeError):
-    pass
 
 
 # What a learner's process may tell the browser. It can print anything it likes, so nothing else is passed on.
@@ -31,11 +28,17 @@ RESULT_FIELDS = {"result_version": int, "submission": dict, "events": list, "tra
 
 def public_result(raw: dict[str, Any]) -> dict[str, Any]:
     result = {key: raw[key] for key, kind in RESULT_FIELDS.items() if isinstance(raw.get(key), kind)}
+    for key in ("stdout", "error", "traceback"):
+        if key in result:
+            result[key] = result[key][-TEXT_LIMIT:]
+    if len(json.dumps(result.get("submission", {}))) > TEXT_LIMIT:
+        result.pop("submission")
+        result["error"] = "Your submission is larger than 100 KB. Keep only the fields the step asks for."
     pictures = raw.get("artifacts") if isinstance(raw.get("artifacts"), list) else []
     result["artifacts"] = [{"name": str(p["name"])[:80], "mime_type": "image/png", "data": p["data"]} for p in pictures[:4]
                            if isinstance(p, dict) and isinstance(p.get("data"), str) and "name" in p]
     return {"status": "error" if result.get("error") or raw.get("status") == "error" else "complete",
-            **result, "stderr": str(raw.get("stderr", ""))}
+            **result, "stderr": str(raw.get("stderr", ""))[-TEXT_LIMIT:]}
 
 
 def parse_result(text: str | bytes) -> dict[str, Any]:
@@ -70,7 +73,8 @@ def learner_files(challenge_data: dict[str, Any], folder: Path) -> tuple[tuple[P
 
 
 def job_folder(prefix: str) -> tempfile.TemporaryDirectory:
-    jobs = ROOT / "var" / "jobs"
+    # A grader's own jobs go inside its folder, so they are deleted together.
+    jobs = Path(os.environ.get("CIRCUIT_JOB_DIR") or ROOT / "var" / "jobs")
     jobs.mkdir(parents=True, exist_ok=True)
     return tempfile.TemporaryDirectory(prefix=prefix, dir=jobs, ignore_cleanup_errors=True)
 
@@ -95,13 +99,13 @@ def run_learner(script: str, folder: Path, timeout: float, *, models: tuple[Path
 def run_grade(payload: dict[str, Any], timeout: int = TIME_LIMIT_SECONDS) -> dict[str, Any]:
     """The grader is trusted and keeps the expected answers. It starts learner code through run_learner."""
     checkpoint = _ensure_checkpoint(payload.get("model_name", "prev-token-toy"))
-    with job_folder("grade-") as folder:
+    with job_folder("grade-") as folder, sandbox.group() as group:
         job_dir = Path(folder)
         (job_dir / "grading.json").write_text(json.dumps(payload), encoding="utf-8")
         result = _run_bounded(
             [sys.executable, str(ROOT / "worker" / "grader_entrypoint.py")],
             sandbox.scaled(timeout),
-            env=sandbox.grader_environment(CIRCUIT_JOB_DIR=str(job_dir), CIRCUIT_CHECKPOINT=str(checkpoint)),
+            env=sandbox.grader_environment(CIRCUIT_JOB_DIR=str(job_dir), CIRCUIT_CHECKPOINT=str(checkpoint), **group),
             cwd=job_dir,
         )
     if result.get("status") != "complete":
@@ -198,6 +202,9 @@ def _watch(job: sandbox.Job, timeout: float, limit: int = OUTPUT_LIMIT_BYTES) ->
     except subprocess.TimeoutExpired:
         job.stop()
         process.wait()
+    for stream in (process.stdin, process.stdout, process.stderr):
+        if stream:
+            stream.close()
     stdout = output["stdout"].decode("utf-8", errors="replace")
     stderr = output["stderr"].decode("utf-8", errors="replace")
     if failure:

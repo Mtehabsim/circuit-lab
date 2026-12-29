@@ -81,8 +81,8 @@
  .catalog header{height:55px}
  .catalog-bar{gap:10px}
  .catalog-bar button{font-size:13px;padding-inline:0}
- .catalog-bar button:last-child{min-width:32px}
- .catalog-bar button:not(:last-child) svg{display:none}
+ .catalog-bar button:last-child,.catalog-bar>button[aria-label="Quick guide"]{min-width:32px}
+ .catalog-bar button:not(:last-child,[aria-label="Quick guide"]) svg{display:none}
  .catalog-bar .brand{font-size:18px}
  .catalog-bar .brand svg{width:24px;margin-right:4px}
  .catalog-hero{padding:14px 16px;flex-wrap:wrap;gap:10px}

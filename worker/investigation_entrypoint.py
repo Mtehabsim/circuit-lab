@@ -76,4 +76,4 @@ except Invalid as error:
     response = json.dumps({"failure": str(error)})
 except BaseException as error:
     response = json.dumps({"failure": learner_traceback(error)})
-print("__CIRCUIT_RESULT__=" + response)
+print("__CIRCUIT_RESULT__=" + response, flush=True)

@@ -36,7 +36,7 @@ def google():
 @pytest.fixture
 def lab(tmp_path, monkeypatch, google):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "hosted.sqlite3")
-    for key, value in dict(CIRCUIT_HOSTED="1", CIRCUIT_PUBLIC_URL=URL, CIRCUIT_GOOGLE_CLIENT_ID="client",
+    for key, value in dict(CIRCUIT_HOSTED="1", CIRCUIT_SANDBOX_SPARES="0", CIRCUIT_PUBLIC_URL=URL, CIRCUIT_GOOGLE_CLIENT_ID="client",
                            CIRCUIT_GOOGLE_CLIENT_SECRET="secret", CIRCUIT_OIDC_URL=google.url + "/config").items():
         monkeypatch.setenv(key, value)
     accounts.google.cache_clear()
@@ -288,16 +288,59 @@ def test_results_written_by_learner_code_are_checked():
     json.dumps(runner.parse_result('{"stdout": "\\ud800"}'), ensure_ascii=False).encode()
 
 
-def test_old_output_is_trimmed_but_code_and_submissions_stay(tmp_path, monkeypatch):
+def test_old_output_is_trimmed_but_code_claims_and_grades_stay(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "trim.sqlite3")
     db.initialize()
     for i in range(6):
         db.create_run(f"r{i}", "ada", "previous-token", f"code {i}")
-        db.finish_run(f"r{i}", "complete", {"stdout": "x"})
+        db.finish_run(f"r{i}", "complete", {"stdout": "x" * 1000, "submission": {"head": [0, 1]}, "grade": {"passed": True}})
     db.save_submission("s", "r0", "previous-token", "ada", {}, 1, {})
-    db.trim_runs("ada", keep=2)
-    assert {r["run_id"] for r in db.list_runs("ada") if r["result"]} == {"r0", "r4", "r5"}
-    assert len({r["source"] for r in db.list_runs("ada")}) == 6
+    for limit in (dict(keep=2), dict(budget=2500)):
+        db.trim_runs("ada", **limit)
+        runs = {r["run_id"]: r for r in db.list_runs("ada")}
+        assert {key for key, r in runs.items() if r["result"] and "stdout" in r["result"]} == {"r4", "r5"}
+        assert runs["r0"]["result"] == {"submission": {"head": [0, 1]}, "grade": {"passed": True}, "trimmed": 1}
+        assert len({r["source"] for r in runs.values()}) == 6
+    db.trim_runs("ada", budget=1)
+    assert db.get_run("r5")["result"]["stdout"]  # The newest is always kept.
+
+
+def test_a_full_account_cannot_write_more(lab, monkeypatch):
+    monkeypatch.setattr(main, "run_code", lambda *a, **k: {"status": "complete", "submission": {}, "stdout": ""})
+    ada, alan = lab.member("ada@example.com"), lab.member("alan@example.com")
+    job = dict(challenge_id="previous-token", session_id="x", source="#" * 5000)
+    monkeypatch.setattr(limits, "STORAGE", 4000)
+    assert ada.post("/api/runs", json=job).status_code == 200
+    assert ada.post("/api/runs", json=job).status_code == 507
+    assert alan.post("/api/runs", json=job).status_code == 200
+
+
+def test_oversized_results_are_cut():
+    result = runner.public_result(dict(stdout="x" * 500_000, stderr="y" * 500_000, submission={"a": "b" * 200_000}))
+    assert len(result["stdout"]) == len(result["stderr"]) == runner.TEXT_LIMIT
+    assert "submission" not in result and result["status"] == "error"
+
+
+def test_recorded_trials_from_learner_code_are_checked_again():
+    import torch
+    from circuit_api import investigation as lab_rules
+    good = lambda **k: {"trials": [{"arms": [{"text": "ABCBA", "donor": "ABDBA", "edits": [["head_out", 0, torch.zeros(4, 7, 8)]], **k}] * 2}],
+                        "repeats": [], "tries": 1}
+    again = lab_rules.unpack(json.loads(json.dumps(lab_rules.pack(good()))))
+    assert torch.equal(lab_rules.check_recorded(again, 60, 8)["trials"][0]["arms"][0]["edits"][0][2], torch.zeros(4, 7, 8))
+    stretch = [torch.zeros(100_000, 1, 1), torch.ones(1, 100_000, 1, dtype=torch.bool)]
+    for bad in (good(text="Z" * 5), good(text="A" * 5000), good(donor=["A"]), good(edits=[]), good(edits=[["head_out", 0, *stretch]]),
+                good(edits=[["os", 0, torch.zeros(1)]]), good(edits=[["head_out", True, torch.zeros(1)]]), good(extra=1),
+                {**good(), "trials": good()["trials"] * 61}, {**good(), "tries": "1"}):
+        with pytest.raises(ValueError):
+            lab_rules.check_recorded(bad, 60, 8)
+    for bad in ({"tensor": "AAAA", "dtype": "torch.float32", "shape": [10**9]}, {"tensor": "", "dtype": "torch.bool", "shape": [0]}):
+        with pytest.raises(ValueError):
+            lab_rules.unpack(bad)
+    # Nothing is stretched even if a mismatched edit reaches the measurement.
+    model = lab_rules.load_checkpoint(runner._ensure_checkpoint("palindrome-trained"))
+    with pytest.raises(lab_rules.Invalid, match="must keep shape"):
+        lab_rules.measure(model, {"text": "ABCBA", "donor": None, "edits": [["head_out", 0, *stretch]]})
 
 
 def test_admin_deletes_everything_and_backs_up(lab, monkeypatch, tmp_path, capsys):
@@ -315,9 +358,9 @@ def test_admin_deletes_everything_and_backs_up(lab, monkeypatch, tmp_path, capsy
         tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")]
         for table in tables:
             assert mine not in str([tuple(r) for r in c.execute(f"SELECT * FROM {table}")]), table
-        # A new table that stores people's work must be added to admin.OWNED.
+        # A new table that stores people's work must be added to db.OWNED.
         owned = {t for t in tables if "session_id" in [r[1] for r in c.execute(f"PRAGMA table_info({t})")]}
-    assert owned == set(admin.OWNED)
+    assert owned == set(db.OWNED)
     assert ada.get("/api/challenges").status_code == 401
     assert len(alan.get("/api/sessions/x/runs").json()) == 1
     admin.main(["list"])

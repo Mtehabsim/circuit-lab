@@ -125,13 +125,36 @@ def finish_run(run_id: str, status: str, result: dict[str, Any]) -> None:
         db.execute("UPDATE runs SET status = ?, result_json = ? WHERE id = ?", (status, json.dumps(result), run_id))
 
 
-def trim_runs(session_id: str, keep: int = 300) -> None:
-    """Drop the output of a person's oldest runs so one account cannot fill the disk. Their code stays."""
+# Every table that stores people's work, by session_id.
+OWNED = ("submissions", "runs", "drafts", "mission_milestones", "revealed_solutions", "machines", "experiments")
+
+
+def trim_runs(session_id: str, keep: int = 300, budget: int = 30_000_000) -> None:
+    """Drop the output of a person's oldest runs so one account cannot fill the disk.
+
+    Code always stays. A submitted run also keeps its claim and grade.
+    """
     with connect() as db:
-        db.execute("UPDATE runs SET result_json = NULL WHERE session_id = ? AND result_json IS NOT NULL AND id NOT IN "
-                   "(SELECT id FROM runs WHERE session_id = ? ORDER BY rowid DESC LIMIT ?) "
-                   "AND id NOT IN (SELECT run_id FROM submissions WHERE session_id = ?)",
-                   (session_id, session_id, keep, session_id))
+        old = db.execute(
+            "SELECT id, id IN (SELECT run_id FROM submissions WHERE session_id = ?) AS submitted FROM "
+            "(SELECT id, result_json, ROW_NUMBER() OVER latest AS place, SUM(LENGTH(result_json)) OVER latest AS used FROM runs "
+            "WHERE session_id = ? AND result_json IS NOT NULL WINDOW latest AS (ORDER BY rowid DESC)) "
+            "WHERE place > 1 AND (place > ? OR used > ?) AND json_extract(result_json, '$.trimmed') IS NULL",
+            (session_id, session_id, keep, budget)).fetchall()
+        for row in old:
+            smaller = ("json_set(json_remove(result_json, '$.stdout', '$.stderr', '$.traceback', '$.artifacts', '$.events', '$.traces', "
+                       "'$.baseline', '$.document'), '$.trimmed', 1)" if row["submitted"] else "NULL")
+            db.execute(f"UPDATE runs SET result_json = {smaller} WHERE id = ?", (row["id"],))
+
+
+def stored(session_id: str) -> int:
+    """Roughly how many characters one person's work takes up."""
+    total = 0
+    with connect() as db:
+        for table in OWNED:
+            columns = " + ".join(f"COALESCE(LENGTH({row['name']}), 0)" for row in db.execute(f"PRAGMA table_info({table})"))
+            total += db.execute(f"SELECT COALESCE(SUM({columns}), 0) FROM {table} WHERE session_id = ?", (session_id,)).fetchone()[0]
+    return total
 
 
 def get_run(run_id: str) -> dict[str, Any] | None:

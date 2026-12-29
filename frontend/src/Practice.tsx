@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {ArrowRight, BookOpen, CheckCircle2, CircleAlert, Lightbulb, LockKeyhole, Plus, Send} from 'lucide-react'
+import {hosted} from './session'
 import {api, body, session, useLab, type Grade, type Progress, type Tool} from './lab'
 import {PythonApi, Reference, Workspace} from './Workspace'
 import {Difficulty} from './Brand'
@@ -178,7 +179,7 @@ export default function Practice({id}:{id:string}){
   // Offer an upgrade once to returning learners with edits from the old API.
   // lab.load resolves local and remote drafts before setting the starter.
   useEffect(()=>{
-    if(!lab.starter||localStorage.getItem(key+':transformerlens'))return
+    if(hosted||!lab.starter||localStorage.getItem(key+':transformerlens'))return // Hosted accounts are all newer than that API.
     if(lab.code && lab.code!==lab.starter)setShowMigration(true)
     localStorage.setItem(key+':transformerlens','1')
   },[key,lab.starter])

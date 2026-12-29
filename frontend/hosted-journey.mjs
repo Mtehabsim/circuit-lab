@@ -7,6 +7,7 @@ const url = process.env.HOSTED_URL || 'http://localhost:8020'
 const shots = process.env.SHOTS
 const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome'})
 const problems = []
+const number = Math.floor(Math.random()*1e6) // An account shows its last output, so each journey needs its own.
 
 async function visitor(email, size={width:1440,height:900}){
   const context = await browser.newContext({viewport:size})
@@ -48,19 +49,20 @@ await ada.goto(url+'/#problem/previous-token')
 await signIn(ada)
 await ada.waitForSelector('.monaco-editor')
 assert.match(ada.url(),/#problem\/previous-token$/)
-const saved = ada.waitForResponse(r=>r.request().method()==='PUT'&&r.request().postData().includes('kept = 41'))
-await write(ada,'kept = 41\n# %%\nprint("ada", kept + 1)\n')
+const saved = ada.waitForResponse(r=>r.request().method()==='PUT'&&r.request().postData().includes('kept = '+number))
+await write(ada,`kept = ${number}\n# %%\nprint("ada", kept + 1)\n`)
 await saved
 await ada.getByRole('button',{name:'Run all fresh'}).click()
-await output(ada,'ada 42')
+await output(ada,'ada '+(number+1))
 await shot(ada,'workspace')
 
 // A second notebook closes the first one, and the page says so.
 const second = await ada.context().newPage()
 await second.goto(url+'/#problem/inside-transformer')
 await second.waitForSelector('.monaco-editor')
-await write(second,'print("second")\n# %%\nprint("book")\n')
+await write(second,`print("second")\n# %%\nprint("book", ${number})\n`)
 await second.getByRole('button',{name:'Run all fresh'}).click()
+await output(second,'book '+number)
 await output(second,'closed your other one')
 await shot(second,'notebook-closed')
 await second.close()
@@ -80,10 +82,13 @@ const phone = await visitor('ada@example.com',{width:390,height:844})
 await phone.goto(url)
 await signIn(phone)
 await phone.waitForSelector('.problem-row')
+await phone.getByRole('button',{name:'Quick guide'}).click()
+await phone.getByText('saved to your account').waitFor()
 await shot(phone,'phone')
 await phone.goto(url+'/#problem/previous-token')
 await phone.getByRole('button',{name:'Code',exact:true}).first().click()
 await phone.locator('.view-line').getByText('kept').first().waitFor()
+assert.equal(await phone.getByText('We kept your draft').count(),0)
 await phone.waitForTimeout(1500) // Saved times are in whole seconds.
 const moved = phone.waitForResponse(r=>r.request().method()==='PUT'&&r.request().postData().includes('from_phone'))
 await write(phone,'from_phone = 1\n')

@@ -3,6 +3,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import logging
 import os
+import shutil
 import uuid
 import secrets
 from pathlib import Path
@@ -36,6 +37,7 @@ def ready_to_host() -> None:
         raise RuntimeError("Hosted mode is missing: " + ", ".join(missing))
     sandbox.check()
     sandbox.sweep()
+    shutil.rmtree(sandbox.ROOT / "var" / "jobs", ignore_errors=True)
 
 
 @asynccontextmanager
@@ -44,10 +46,12 @@ async def lifespan(_app: FastAPI):
     validate_challenges()
     if hosted():
         ready_to_host()
+        sandbox.keep_spares(int(os.environ.get("CIRCUIT_SANDBOX_SPARES", "3")))
     try:
         yield
     finally:
         kernel.shutdown()
+        sandbox.drop_spares()
 
 
 docs = {} if not hosted() else dict(docs_url=None, redoc_url=None, openapi_url=None)

@@ -1,5 +1,6 @@
 .signin{min-height:100vh;background:#f7faf8;color:#17212b}
 .signin header{display:flex;align-items:center;height:60px;padding:0 24px;background:#fff;border-bottom:1px solid #dbe4df}
+.signin .brand{color:inherit;text-decoration:none}
 .signin main{max-width:520px;margin:0 auto;padding:12vh 24px 48px}
 .signin h1{font-size:32px;line-height:1.2;margin:0 0 14px}
 .signin p{font-size:16px;line-height:1.6;margin:0 0 18px}
@@ -7,4 +8,4 @@
 .signin .signin-google:hover{background:#085740}
 .signin .signin-google:focus-visible{outline:3px solid #17212b;outline-offset:3px}
 .signin .signin-note{margin-top:32px;padding-top:18px;border-top:1px solid #dbe4df;font-size:14px;color:#4a5963}
-.signin .failure{padding:12px 14px;border-radius:8px;background:#fdecea;color:#8f2016;font-size:15px}
+.signin .failure{padding:12px 14px;border-radius:8px;background:#fdecea;color:#8f2016;font:15px/1.6 system-ui,-apple-system,sans-serif}

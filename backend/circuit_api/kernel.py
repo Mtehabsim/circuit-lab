@@ -17,6 +17,7 @@ IDLE_SECONDS = 900
 SPARE_SECONDS = 300  # On a shared server, someone who paused for less than this keeps their variables.
 LIFETIME_SECONDS = 12 * 3600
 _registry = {}
+_opening = set()
 _guard = threading.Lock()
 
 
@@ -112,34 +113,52 @@ def shutdown():
         kernel.close()
 
 
-def run_cell(key, item, source, timeout=20):
+def _open(key, item):
+    """Make room and start a notebook. Starting takes seconds, so nobody else waits on the lock meanwhile."""
     closing, notice = [], None
     with _guard:
-        kernel = _registry.get(key)
-        if not kernel:
-            if hosted():
-                # One open notebook per person. key[0] is the account.
-                for other in [k for k in _registry if k[0] == key[0]]:
-                    if _registry[other].lock.locked():
-                        raise RunnerUnavailable("Your other notebook is still running a cell. Wait for it to finish.")
-                    closing.append(_registry.pop(other))
-                    notice = "Opening this notebook closed your other one. Its code is saved, but its variables are gone."
-            if len(_registry) >= limit():
-                # A closed tab or crashed browser may never release its slot. Give it to whoever is working.
-                spare = time.monotonic() - (SPARE_SECONDS if hosted() else 0)
-                idle = [k for k, other in _registry.items() if not other.lock.locked() and other.used <= spare]
-                if not idle:
-                    raise RunnerUnavailable("Every notebook on this server is in use. Try again in a few minutes, or use Run all fresh."
-                                            if hosted() else f"{len(_registry)} cells are already running. Try again when one finishes.")
-                closing.append(_registry.pop(min(idle, key=lambda k: _registry[k].used)))
-            kernel = _registry[key] = Kernel(item)
-        if not kernel.lock.acquire(blocking=False):
+        if key in _opening:
             raise RunnerUnavailable("A cell is still running.")
-        if kernel.expires:
-            kernel.expires.cancel()
-        kernel.used = time.monotonic()
-    for old in closing:
-        old.close()
+        if hosted():
+            # One open notebook per person. key[0] is the account.
+            for other in [k for k in _registry if k[0] == key[0]]:
+                if _registry[other].lock.locked():
+                    raise RunnerUnavailable("Your other notebook is still running a cell. Wait for it to finish.")
+                closing.append(_registry.pop(other))
+                notice = "Opening this notebook closed your other one. Its code is saved, but its variables are gone."
+        if len(_registry) + len(_opening) >= limit():
+            # A closed tab or crashed browser may never release its slot. Give it to whoever is working.
+            spare = time.monotonic() - (SPARE_SECONDS if hosted() else 0)
+            idle = [k for k, other in _registry.items() if not other.lock.locked() and other.used <= spare]
+            if not idle:
+                raise RunnerUnavailable("Every notebook on this server is in use. Try again in a few minutes, or use Run all fresh."
+                                        if hosted() else f"{len(_registry)} cells are already running. Try again when one finishes.")
+            closing.append(_registry.pop(min(idle, key=lambda k: _registry[k].used)))
+        _opening.add(key)
+    try:
+        for old in closing:
+            old.close()
+        kernel = Kernel(item)
+        kernel.lock.acquire()
+        with _guard:
+            _registry[key] = kernel
+    finally:
+        with _guard:
+            _opening.discard(key)
+    return kernel, notice
+
+
+def run_cell(key, item, source, timeout=20):
+    notice = None
+    with _guard:
+        kernel = _registry.get(key)
+        if kernel and not kernel.lock.acquire(blocking=False):
+            raise RunnerUnavailable("A cell is still running.")
+    if not kernel:
+        kernel, notice = _open(key, item)
+    if kernel.expires:
+        kernel.expires.cancel()
+    kernel.used = time.monotonic()
     try:
         result = kernel.execute(source, timeout)
     except (OSError, ValueError, RunnerUnavailable) as error:

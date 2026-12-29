@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import db, limits
 from .identity import Owner
@@ -39,6 +39,13 @@ class Session(BaseModel):
 class Test(Session):
     source: str = Field(min_length=1, max_length=100_000)
     claim: dict = Field(default_factory=dict)
+
+    @field_validator("claim")
+    @classmethod
+    def brief(cls, value):
+        if len(json.dumps(value)) > 100_000:
+            raise ValueError("Keep the commitment under 100 KB.")
+        return value
 
 
 class Export(Session):

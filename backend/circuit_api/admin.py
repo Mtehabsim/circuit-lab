@@ -15,8 +15,6 @@ from pathlib import Path
 from . import db
 from .accounts import tidy
 
-OWNED = ("submissions", "runs", "drafts", "mission_milestones", "revealed_solutions", "machines", "experiments")
-
 
 def invite(emails):
     for email in map(tidy, emails):
@@ -54,7 +52,7 @@ def delete(emails):
         with db.connect() as c:
             people = [r[0] for r in c.execute("SELECT id FROM users WHERE email = ?", (email,))]
             for person in people:
-                for table in OWNED:
+                for table in db.OWNED:
                     c.execute(f"DELETE FROM {table} WHERE session_id = ?", (person,))
                 c.execute("DELETE FROM users WHERE id = ?", (person,))
             c.execute("DELETE FROM invites WHERE email = ?", (email,))
