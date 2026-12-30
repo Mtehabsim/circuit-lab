@@ -1,0 +1,1304 @@
+{
+ "machines": {
+  "shipped": {
+   "behavior": {
+    "false_positive_rate_outer_to_center": {
+     "4": [
+      0.017,
+      0.525
+     ],
+     "5": [
+      0.029,
+      0.195
+     ],
+     "6": [
+      0.063,
+      0.247,
+      0.514
+     ],
+     "7": [
+      0.042,
+      0.217,
+      0.538
+     ],
+     "8": [
+      0.085,
+      0.227,
+      0.42,
+      0.805
+     ],
+     "9": [
+      0.11,
+      0.257,
+      0.393,
+      0.654
+     ],
+     "10": [
+      0.118,
+      0.239,
+      0.391,
+      0.587,
+      0.779
+     ],
+     "11": [
+      0.163,
+      0.287,
+      0.435,
+      0.625,
+      0.716
+     ],
+     "12": [
+      0.109,
+      0.308,
+      0.481,
+      0.633,
+      0.715,
+      0.839
+     ]
+    },
+    "false_positive_rate_by_letter": {
+     "outer": {
+      "A": 0.0,
+      "B": 0.104,
+      "C": 0.105,
+      "D": 0.154,
+      "E": 0.178,
+      "F": 0.11,
+      "G": 0.152,
+      "H": 0.072
+     },
+     "center": {
+      "A": 0.0,
+      "B": 0.893,
+      "C": 0.897,
+      "D": 0.951,
+      "E": 0.964,
+      "F": 0.927,
+      "G": 0.905,
+      "H": 0.923
+     }
+    },
+    "recall": 0.9961
+   },
+   "pathways": {
+    "eligible": {
+     "outer": [
+      80,
+      551
+     ],
+     "center": [
+      80,
+      97
+     ]
+    },
+    "sites": {
+     "L0H2 at EOS": {
+      "outer": {
+       "mean": -9.08,
+       "se": 1.19,
+       "repaired": 38,
+       "n": 80
+      },
+      "center": {
+       "mean": -12.07,
+       "se": 1.14,
+       "repaired": 47,
+       "n": 80
+      }
+     },
+     "L0H3 at EOS": {
+      "outer": {
+       "mean": -10.77,
+       "se": 0.41,
+       "repaired": 75,
+       "n": 80
+      },
+      "center": {
+       "mean": -15.75,
+       "se": 0.85,
+       "repaired": 73,
+       "n": 80
+      }
+     },
+     "MLP0 at EOS": {
+      "outer": {
+       "mean": -12.13,
+       "se": 1.41,
+       "repaired": 40,
+       "n": 80
+      },
+      "center": {
+       "mean": -14.35,
+       "se": 1.26,
+       "repaired": 47,
+       "n": 80
+      }
+     },
+     "MLP0 at token": {
+      "outer": {
+       "mean": -15.54,
+       "se": 1.03,
+       "repaired": 71,
+       "n": 80
+      },
+      "center": {
+       "mean": -3.36,
+       "se": 0.3,
+       "repaired": 17,
+       "n": 80
+      }
+     },
+     "MLP2 at EOS": {
+      "outer": {
+       "mean": -11.61,
+       "se": 0.35,
+       "repaired": 77,
+       "n": 80
+      },
+      "center": {
+       "mean": -7.82,
+       "se": 0.33,
+       "repaired": 50,
+       "n": 80
+      }
+     }
+    }
+   },
+   "routes": {
+    "outer": {
+     "site": "L0H2 at EOS",
+     "effect_when_held": {
+      "nothing held": {
+       "mean": -9.92,
+       "se": 1.13
+      },
+      "MLP0": {
+       "mean": -2.85,
+       "se": 0.36
+      },
+      "layer 1 heads": {
+       "mean": -13.21,
+       "se": 1.49
+      },
+      "MLP1": {
+       "mean": -5.65,
+       "se": 0.71
+      },
+      "layer 2 heads": {
+       "mean": -11.88,
+       "se": 1.35
+      },
+      "MLP2": {
+       "mean": -5.95,
+       "se": 0.66
+      }
+     }
+    },
+    "center": {
+     "site": "L0H3 at EOS",
+     "effect_when_held": {
+      "nothing held": {
+       "mean": -14.9,
+       "se": 0.82
+      },
+      "MLP0": {
+       "mean": -9.95,
+       "se": 0.52
+      },
+      "layer 1 heads": {
+       "mean": -18.87,
+       "se": 1.08
+      },
+      "MLP1": {
+       "mean": -10.65,
+       "se": 0.56
+      },
+      "layer 2 heads": {
+       "mean": -15.07,
+       "se": 1.05
+      },
+      "MLP2": {
+       "mean": -10.28,
+       "se": 0.39
+      }
+     }
+    }
+   }
+  },
+  "machine-a": {
+   "behavior": {
+    "false_positive_rate_outer_to_center": {
+     "4": [
+      0.007,
+      0.212
+     ],
+     "5": [
+      0.005,
+      0.132
+     ],
+     "6": [
+      0.017,
+      0.141,
+      0.633
+     ],
+     "7": [
+      0.013,
+      0.105,
+      0.412
+     ],
+     "8": [
+      0.011,
+      0.128,
+      0.402,
+      0.723
+     ],
+     "9": [
+      0.019,
+      0.093,
+      0.311,
+      0.635
+     ],
+     "10": [
+      0.031,
+      0.131,
+      0.33,
+      0.576,
+      0.741
+     ],
+     "11": [
+      0.039,
+      0.131,
+      0.3,
+      0.537,
+      0.734
+     ],
+     "12": [
+      0.072,
+      0.147,
+      0.331,
+      0.519,
+      0.678,
+      0.795
+     ]
+    },
+    "false_positive_rate_by_letter": {
+     "outer": {
+      "A": 0.0,
+      "B": 0.002,
+      "C": 0.094,
+      "D": 0.017,
+      "E": 0.042,
+      "F": 0.035,
+      "G": 0.063,
+      "H": 0.096
+     },
+     "center": {
+      "A": 0.156,
+      "B": 0.697,
+      "C": 0.882,
+      "D": 0.887,
+      "E": 0.838,
+      "F": 0.857,
+      "G": 0.885,
+      "H": 0.863
+     }
+    },
+    "recall": 0.9989
+   },
+   "pathways": {
+    "eligible": {
+     "outer": [
+      80,
+      1553
+     ],
+     "center": [
+      80,
+      99
+     ]
+    },
+    "sites": {
+     "L0H1 at EOS": {
+      "outer": {
+       "mean": -13.55,
+       "se": 1.24,
+       "repaired": 66,
+       "n": 80
+      },
+      "center": {
+       "mean": -3.25,
+       "se": 0.49,
+       "repaired": 17,
+       "n": 80
+      }
+     },
+     "L0H3 at EOS": {
+      "outer": {
+       "mean": -5.92,
+       "se": 0.85,
+       "repaired": 46,
+       "n": 80
+      },
+      "center": {
+       "mean": -9.67,
+       "se": 0.55,
+       "repaired": 62,
+       "n": 80
+      }
+     },
+     "L1H3 at EOS": {
+      "outer": {
+       "mean": 0.05,
+       "se": 0.18,
+       "repaired": 15,
+       "n": 80
+      },
+      "center": {
+       "mean": -5.2,
+       "se": 0.51,
+       "repaired": 26,
+       "n": 80
+      }
+     },
+     "L2H1 at EOS": {
+      "outer": {
+       "mean": -7.65,
+       "se": 0.46,
+       "repaired": 66,
+       "n": 80
+      },
+      "center": {
+       "mean": -6.22,
+       "se": 0.54,
+       "repaired": 36,
+       "n": 80
+      }
+     },
+     "MLP1 at EOS": {
+      "outer": {
+       "mean": -16.08,
+       "se": 1.07,
+       "repaired": 72,
+       "n": 80
+      },
+      "center": {
+       "mean": -6.36,
+       "se": 0.49,
+       "repaired": 38,
+       "n": 80
+      }
+     },
+     "MLP2 at EOS": {
+      "outer": {
+       "mean": -20.54,
+       "se": 0.66,
+       "repaired": 80,
+       "n": 80
+      },
+      "center": {
+       "mean": -10.41,
+       "se": 0.53,
+       "repaired": 58,
+       "n": 80
+      }
+     }
+    }
+   },
+   "routes": {
+    "outer": {
+     "site": "L0H1 at EOS",
+     "effect_when_held": {
+      "nothing held": {
+       "mean": -17.34,
+       "se": 1.13
+      },
+      "MLP0": {
+       "mean": -15.12,
+       "se": 0.97
+      },
+      "layer 1 heads": {
+       "mean": -19.14,
+       "se": 1.19
+      },
+      "MLP1": {
+       "mean": -9.92,
+       "se": 0.75
+      },
+      "layer 2 heads": {
+       "mean": -16.02,
+       "se": 1.15
+      },
+      "MLP2": {
+       "mean": -5.46,
+       "se": 0.32
+      }
+     }
+    },
+    "center": {
+     "site": "L0H3 at EOS",
+     "effect_when_held": {
+      "nothing held": {
+       "mean": -8.96,
+       "se": 0.64
+      },
+      "MLP0": {
+       "mean": -8.06,
+       "se": 0.6
+      },
+      "layer 1 heads": {
+       "mean": -9.13,
+       "se": 0.71
+      },
+      "MLP1": {
+       "mean": -3.73,
+       "se": 0.22
+      },
+      "layer 2 heads": {
+       "mean": -6.01,
+       "se": 0.6
+      },
+      "MLP2": {
+       "mean": -5.14,
+       "se": 0.37
+      }
+     }
+    }
+   }
+  },
+  "machine-b": {
+   "behavior": {
+    "false_positive_rate_outer_to_center": {
+     "4": [
+      0.0,
+      0.17
+     ],
+     "5": [
+      0.001,
+      0.111
+     ],
+     "6": [
+      0.023,
+      0.096,
+      0.561
+     ],
+     "7": [
+      0.015,
+      0.112,
+      0.261
+     ],
+     "8": [
+      0.022,
+      0.106,
+      0.265,
+      0.728
+     ],
+     "9": [
+      0.049,
+      0.094,
+      0.219,
+      0.473
+     ],
+     "10": [
+      0.047,
+      0.114,
+      0.184,
+      0.305,
+      0.717
+     ],
+     "11": [
+      0.077,
+      0.16,
+      0.285,
+      0.368,
+      0.481
+     ],
+     "12": [
+      0.043,
+      0.148,
+      0.202,
+      0.295,
+      0.389,
+      0.545
+     ]
+    },
+    "false_positive_rate_by_letter": {
+     "outer": {
+      "A": 0.0,
+      "B": 0.044,
+      "C": 0.001,
+      "D": 0.103,
+      "E": 0.038,
+      "F": 0.016,
+      "G": 0.043,
+      "H": 0.04
+     },
+     "center": {
+      "A": 0.02,
+      "B": 0.676,
+      "C": 0.575,
+      "D": 0.793,
+      "E": 0.867,
+      "F": 0.941,
+      "G": 0.766,
+      "H": 0.701
+     }
+    },
+    "recall": 0.9961
+   },
+   "pathways": {
+    "eligible": {
+     "outer": [
+      80,
+      1163
+     ],
+     "center": [
+      80,
+      128
+     ]
+    },
+    "sites": {
+     "L0H1 at EOS": {
+      "outer": {
+       "mean": -14.25,
+       "se": 2.0,
+       "repaired": 35,
+       "n": 80
+      },
+      "center": {
+       "mean": -28.02,
+       "se": 2.09,
+       "repaired": 58,
+       "n": 80
+      }
+     },
+     "L0H2 at EOS": {
+      "outer": {
+       "mean": -7.03,
+       "se": 0.84,
+       "repaired": 37,
+       "n": 80
+      },
+      "center": {
+       "mean": -6.06,
+       "se": 0.61,
+       "repaired": 39,
+       "n": 80
+      }
+     },
+     "L0H3 at token": {
+      "outer": {
+       "mean": -48.04,
+       "se": 0.98,
+       "repaired": 80,
+       "n": 80
+      },
+      "center": {
+       "mean": -16.32,
+       "se": 1.28,
+       "repaired": 61,
+       "n": 80
+      }
+     },
+     "L2H0 at EOS": {
+      "outer": {
+       "mean": -12.31,
+       "se": 0.94,
+       "repaired": 67,
+       "n": 80
+      },
+      "center": {
+       "mean": -1.05,
+       "se": 0.58,
+       "repaired": 16,
+       "n": 80
+      }
+     },
+     "MLP0 at EOS": {
+      "outer": {
+       "mean": -7.06,
+       "se": 0.94,
+       "repaired": 34,
+       "n": 80
+      },
+      "center": {
+       "mean": -7.14,
+       "se": 0.68,
+       "repaired": 42,
+       "n": 80
+      }
+     },
+     "MLP2 at EOS": {
+      "outer": {
+       "mean": -35.81,
+       "se": 0.82,
+       "repaired": 80,
+       "n": 80
+      },
+      "center": {
+       "mean": -20.37,
+       "se": 1.1,
+       "repaired": 78,
+       "n": 80
+      }
+     }
+    }
+   },
+   "routes": {
+    "outer": {
+     "site": "L0H3 at token",
+     "effect_when_held": {
+      "nothing held": {
+       "mean": -47.55,
+       "se": 1.01
+      },
+      "MLP0": {
+       "mean": -47.55,
+       "se": 1.01
+      },
+      "layer 1 heads": {
+       "mean": -29.09,
+       "se": 1.18
+      },
+      "MLP1": {
+       "mean": -45.0,
+       "se": 1.03
+      },
+      "layer 2 heads": {
+       "mean": -16.14,
+       "se": 0.64
+      },
+      "MLP2": {
+       "mean": -16.69,
+       "se": 0.38
+      }
+     }
+    },
+    "center": {
+     "site": "L0H1 at EOS",
+     "effect_when_held": {
+      "nothing held": {
+       "mean": -22.69,
+       "se": 2.2
+      },
+      "MLP0": {
+       "mean": -17.52,
+       "se": 1.75
+      },
+      "layer 1 heads": {
+       "mean": -24.68,
+       "se": 2.47
+      },
+      "MLP1": {
+       "mean": -16.46,
+       "se": 1.6
+      },
+      "layer 2 heads": {
+       "mean": -23.89,
+       "se": 2.32
+      },
+      "MLP2": {
+       "mean": -8.08,
+       "se": 0.79
+      }
+     }
+    }
+   }
+  },
+  "machine-c": {
+   "behavior": {
+    "false_positive_rate_outer_to_center": {
+     "4": [
+      0.061,
+      0.225
+     ],
+     "5": [
+      0.077,
+      0.213
+     ],
+     "6": [
+      0.083,
+      0.183,
+      0.549
+     ],
+     "7": [
+      0.103,
+      0.205,
+      0.447
+     ],
+     "8": [
+      0.131,
+      0.243,
+      0.419,
+      0.669
+     ],
+     "9": [
+      0.133,
+      0.236,
+      0.392,
+      0.567
+     ],
+     "10": [
+      0.137,
+      0.227,
+      0.367,
+      0.528,
+      0.685
+     ],
+     "11": [
+      0.189,
+      0.287,
+      0.379,
+      0.517,
+      0.731
+     ],
+     "12": [
+      0.187,
+      0.305,
+      0.395,
+      0.472,
+      0.663,
+      0.735
+     ]
+    },
+    "false_positive_rate_by_letter": {
+     "outer": {
+      "A": 0.0,
+      "B": 0.234,
+      "C": 0.165,
+      "D": 0.259,
+      "E": 0.276,
+      "F": 0.254,
+      "G": 0.003,
+      "H": 0.129
+     },
+     "center": {
+      "A": 0.005,
+      "B": 0.845,
+      "C": 0.799,
+      "D": 0.838,
+      "E": 0.848,
+      "F": 0.824,
+      "G": 0.668,
+      "H": 0.841
+     }
+    },
+    "recall": 0.9817
+   },
+   "pathways": {
+    "eligible": {
+     "outer": [
+      80,
+      405
+     ],
+     "center": [
+      80,
+      95
+     ]
+    },
+    "sites": {
+     "L0H0 at EOS": {
+      "outer": {
+       "mean": -17.04,
+       "se": 1.17,
+       "repaired": 74,
+       "n": 80
+      },
+      "center": {
+       "mean": -10.41,
+       "se": 0.86,
+       "repaired": 60,
+       "n": 80
+      }
+     },
+     "L0H1 at EOS": {
+      "outer": {
+       "mean": -19.32,
+       "se": 1.18,
+       "repaired": 75,
+       "n": 80
+      },
+      "center": {
+       "mean": -2.85,
+       "se": 0.24,
+       "repaired": 21,
+       "n": 80
+      }
+     },
+     "L0H2 at EOS": {
+      "outer": {
+       "mean": -22.39,
+       "se": 1.93,
+       "repaired": 74,
+       "n": 80
+      },
+      "center": {
+       "mean": -2.97,
+       "se": 0.49,
+       "repaired": 25,
+       "n": 80
+      }
+     },
+     "MLP0 at EOS": {
+      "outer": {
+       "mean": -14.25,
+       "se": 1.35,
+       "repaired": 66,
+       "n": 80
+      },
+      "center": {
+       "mean": -9.48,
+       "se": 1.24,
+       "repaired": 40,
+       "n": 80
+      }
+     },
+     "MLP0 at token": {
+      "outer": {
+       "mean": -2.83,
+       "se": 0.51,
+       "repaired": 26,
+       "n": 80
+      },
+      "center": {
+       "mean": -3.77,
+       "se": 0.54,
+       "repaired": 26,
+       "n": 80
+      }
+     },
+     "MLP1 at EOS": {
+      "outer": {
+       "mean": -12.36,
+       "se": 0.86,
+       "repaired": 74,
+       "n": 80
+      },
+      "center": {
+       "mean": -5.68,
+       "se": 0.5,
+       "repaired": 46,
+       "n": 80
+      }
+     },
+     "MLP2 at EOS": {
+      "outer": {
+       "mean": -41.31,
+       "se": 0.96,
+       "repaired": 80,
+       "n": 80
+      },
+      "center": {
+       "mean": -22.73,
+       "se": 0.95,
+       "repaired": 79,
+       "n": 80
+      }
+     }
+    }
+   },
+   "routes": {
+    "outer": {
+     "site": "L0H2 at EOS",
+     "effect_when_held": {
+      "nothing held": {
+       "mean": -21.9,
+       "se": 1.75
+      },
+      "MLP0": {
+       "mean": -11.41,
+       "se": 0.79
+      },
+      "layer 1 heads": {
+       "mean": -24.62,
+       "se": 1.88
+      },
+      "MLP1": {
+       "mean": -8.87,
+       "se": 0.75
+      },
+      "layer 2 heads": {
+       "mean": -13.18,
+       "se": 1.01
+      },
+      "MLP2": {
+       "mean": -4.15,
+       "se": 0.39
+      }
+     }
+    },
+    "center": {
+     "site": "L0H0 at EOS",
+     "effect_when_held": {
+      "nothing held": {
+       "mean": -12.0,
+       "se": 1.12
+      },
+      "MLP0": {
+       "mean": -6.1,
+       "se": 0.58
+      },
+      "layer 1 heads": {
+       "mean": -12.99,
+       "se": 1.19
+      },
+      "MLP1": {
+       "mean": -8.1,
+       "se": 0.71
+      },
+      "layer 2 heads": {
+       "mean": -7.33,
+       "se": 0.56
+      },
+      "MLP2": {
+       "mean": -2.55,
+       "se": 0.33
+      }
+     }
+    }
+   }
+  },
+  "machine-d": {
+   "behavior": {
+    "false_positive_rate_outer_to_center": {
+     "4": [
+      0.053,
+      0.413
+     ],
+     "5": [
+      0.029,
+      0.34
+     ],
+     "6": [
+      0.061,
+      0.281,
+      0.631
+     ],
+     "7": [
+      0.071,
+      0.266,
+      0.514
+     ],
+     "8": [
+      0.079,
+      0.27,
+      0.463,
+      0.748
+     ],
+     "9": [
+      0.086,
+      0.273,
+      0.401,
+      0.699
+     ],
+     "10": [
+      0.123,
+      0.279,
+      0.424,
+      0.619,
+      0.785
+     ],
+     "11": [
+      0.153,
+      0.308,
+      0.452,
+      0.624,
+      0.807
+     ],
+     "12": [
+      0.165,
+      0.331,
+      0.469,
+      0.591,
+      0.739,
+      0.801
+     ]
+    },
+    "false_positive_rate_by_letter": {
+     "outer": {
+      "A": 0.0,
+      "B": 0.216,
+      "C": 0.286,
+      "D": 0.048,
+      "E": 0.033,
+      "F": 0.142,
+      "G": 0.165,
+      "H": 0.192
+     },
+     "center": {
+      "A": 0.048,
+      "B": 0.862,
+      "C": 0.889,
+      "D": 0.886,
+      "E": 0.881,
+      "F": 0.877,
+      "G": 0.885,
+      "H": 0.891
+     }
+    },
+    "recall": 0.9994
+   },
+   "pathways": {
+    "eligible": {
+     "outer": [
+      80,
+      487
+     ],
+     "center": [
+      80,
+      93
+     ]
+    },
+    "sites": {
+     "L0H0 at EOS": {
+      "outer": {
+       "mean": -25.04,
+       "se": 1.34,
+       "repaired": 77,
+       "n": 80
+      },
+      "center": {
+       "mean": -13.1,
+       "se": 0.82,
+       "repaired": 63,
+       "n": 80
+      }
+     },
+     "L0H1 at token": {
+      "outer": {
+       "mean": -13.36,
+       "se": 1.72,
+       "repaired": 53,
+       "n": 80
+      },
+      "center": {
+       "mean": -18.02,
+       "se": 1.42,
+       "repaired": 55,
+       "n": 80
+      }
+     },
+     "L0H2 at EOS": {
+      "outer": {
+       "mean": -12.23,
+       "se": 1.07,
+       "repaired": 60,
+       "n": 80
+      },
+      "center": {
+       "mean": -0.71,
+       "se": 0.23,
+       "repaired": 4,
+       "n": 80
+      }
+     },
+     "L1H2 at EOS": {
+      "outer": {
+       "mean": -6.87,
+       "se": 1.19,
+       "repaired": 28,
+       "n": 80
+      },
+      "center": {
+       "mean": -14.23,
+       "se": 1.62,
+       "repaired": 49,
+       "n": 80
+      }
+     },
+     "L2H0 at EOS": {
+      "outer": {
+       "mean": -1.15,
+       "se": 0.37,
+       "repaired": 12,
+       "n": 80
+      },
+      "center": {
+       "mean": -11.5,
+       "se": 0.99,
+       "repaired": 52,
+       "n": 80
+      }
+     },
+     "MLP2 at EOS": {
+      "outer": {
+       "mean": -75.92,
+       "se": 1.94,
+       "repaired": 80,
+       "n": 80
+      },
+      "center": {
+       "mean": -23.02,
+       "se": 0.96,
+       "repaired": 80,
+       "n": 80
+      }
+     }
+    }
+   },
+   "routes": {
+    "outer": {
+     "site": "L0H0 at EOS",
+     "effect_when_held": {
+      "nothing held": {
+       "mean": -24.76,
+       "se": 1.66
+      },
+      "MLP0": {
+       "mean": -15.18,
+       "se": 1.43
+      },
+      "layer 1 heads": {
+       "mean": -23.4,
+       "se": 1.59
+      },
+      "MLP1": {
+       "mean": -19.89,
+       "se": 1.45
+      },
+      "layer 2 heads": {
+       "mean": -30.22,
+       "se": 1.75
+      },
+      "MLP2": {
+       "mean": -0.89,
+       "se": 0.2
+      }
+     }
+    },
+    "center": {
+     "site": "L0H1 at token",
+     "effect_when_held": {
+      "nothing held": {
+       "mean": -16.66,
+       "se": 1.53
+      },
+      "MLP0": {
+       "mean": -16.66,
+       "se": 1.53
+      },
+      "layer 1 heads": {
+       "mean": -2.53,
+       "se": 0.33
+      },
+      "MLP1": {
+       "mean": -8.81,
+       "se": 0.74
+      },
+      "layer 2 heads": {
+       "mean": -32.92,
+       "se": 3.46
+      },
+      "MLP2": {
+       "mean": -2.28,
+       "se": 0.25
+      }
+     }
+    }
+   }
+  }
+ },
+ "shipped_letter_route": {
+  "donor A": {
+   "eligible": [
+    80,
+    548
+   ],
+   "L0H3 at EOS": {
+    "mean": -9.5,
+    "se": 0.43,
+    "repaired": 75,
+    "n": 80
+   },
+   "L0H0 at token": {
+    "mean": -10.28,
+    "se": 1.2,
+    "repaired": 50,
+    "n": 80
+   },
+   "L0H1 at token": {
+    "mean": -9.1,
+    "se": 0.88,
+    "repaired": 54,
+    "n": 80
+   }
+  },
+  "donor not A": {
+   "eligible": [
+    80,
+    678
+   ],
+   "L0H3 at EOS": {
+    "mean": -0.13,
+    "se": 0.05,
+    "repaired": 1,
+    "n": 80
+   },
+   "L0H0 at token": {
+    "mean": -10.56,
+    "se": 1.34,
+    "repaired": 42,
+    "n": 80
+   },
+   "L0H1 at token": {
+    "mean": -7.81,
+    "se": 1.04,
+    "repaired": 47,
+    "n": 80
+   }
+  }
+ },
+ "shipped_pruning": {
+  "examples": 432,
+  "accuracy": 0.794,
+  "accuracy_after": 0.787,
+  "heads_kept": 9,
+  "mlps_kept": 2,
+  "removed": [
+   "MLP1",
+   "L1H0",
+   "L2H3",
+   "L2H0"
+  ]
+ },
+ "retraining": {
+  "11": {
+   "preferred letter": {
+    "outer": 0.038,
+    "center": 0.753
+   },
+   "uniform letter": {
+    "outer": 0.014,
+    "center": 0.308
+   }
+  },
+  "22": {
+   "preferred letter": {
+    "outer": 0.037,
+    "center": 0.663
+   },
+   "uniform letter": {
+    "outer": 0.2,
+    "center": 0.362
+   }
+  },
+  "33": {
+   "preferred letter": {
+    "outer": 0.152,
+    "center": 0.696
+   },
+   "uniform letter": {
+    "outer": 0.204,
+    "center": 0.445
+   }
+  },
+  "44": {
+   "preferred letter": {
+    "outer": 0.122,
+    "center": 0.778
+   },
+   "uniform letter": {
+    "outer": 0.001,
+    "center": 0.194
+   }
+  }
+ }
+}

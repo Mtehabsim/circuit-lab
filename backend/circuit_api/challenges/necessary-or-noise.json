@@ -138,7 +138,7 @@
   ],
   "task_goal": "Ablate the best candidate and the correlated control head. Return the causal head.",
   "starter_code": "def solve(model, tokenizer, dataset, tools):\n    # Compare the behaviorally relevant head with the correlated control.\n    for item in dataset:\n        tokens = item[\"tokens\"]\n        print(\"Target:\", tools.ablate_head(tokens, 2, 1))\n        print(\"Control:\", tools.ablate_head(tokens, 2, 0))\n    return {\"components\": [{\"type\": \"attention_head\", \"layer\": 2, \"head\": 1}]}\n",
-  "order": 2,
+  "order": 12,
   "schema_version": 1,
   "example_note": "The first position has no previous token and is excluded from the accuracy metric.",
   "explanation": {

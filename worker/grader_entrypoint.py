@@ -19,18 +19,38 @@ GRADERS = {
 }
 
 
+def grade_investigation(payload):
+    from circuit_api.investigation import Invalid, grade_behavior, grade_experiment
+    checkpoint = os.environ["CIRCUIT_CHECKPOINT"]
+    try:
+        if payload["kind"] == "behavior":
+            return grade_behavior(payload["source"], checkpoint, payload["seed"])
+        return grade_experiment(payload["source"], payload["claim"], checkpoint, payload["seed"])
+    except Invalid as error:
+        return {"invalid": str(error)}
+
+
 def main() -> None:
     result = {"result_version": 1}
     try:
         job_dir = Path(os.environ.get("CIRCUIT_JOB_DIR", "/job"))
         payload = json.loads((job_dir / "grading.json").read_text(encoding="utf-8"))
+        if payload.get("challenge_id") == "center-mismatch":
+            result["grade"] = grade_investigation(payload)
+            print("__CIRCUIT_RESULT__=" + json.dumps(result, allow_nan=False), flush=True)
+            return
+        if payload.get("model_name", "").startswith("foundation-"):
+            from circuit_api.foundation_grader import grade
+            result["grade"] = grade(payload, os.environ["CIRCUIT_CHECKPOINT"])
+            print("__CIRCUIT_RESULT__=" + json.dumps(result, allow_nan=False), flush=True)
+            return
         grader = GRADERS.get(payload.get("challenge_id"))
         if grader is None:
             raise ValueError("unknown challenge grader")
         result["grade"] = grader(
             payload["claim"], payload["run_result"], payload["public_dataset"], payload["hidden_dataset"],
             os.environ.get("CIRCUIT_CHECKPOINT", "/models/previous-token.pt"),
-            **({"milestone_id": payload.get("milestone_id", "behavior"), "source": payload.get("source", "")}
+            **({"milestone_id": payload.get("milestone_id", "behavior"), "source": payload.get("source", ""), "record": payload.get("record", {}), "attempt": payload.get("attempt", 0)}
                if payload.get("challenge_id") == "palindrome-machine" else {})
         )
     except BaseException as error:

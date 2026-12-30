@@ -138,7 +138,7 @@
   ],
   "task_goal": "Trace a later position, measure its OV contribution, and verify the head by ablation.",
   "starter_code": "def solve(model, tokenizer, dataset, tools):\n    tokens = dataset[0][\"tokens\"]\n    position = len(tokens) - 1\n    path = tools.value_path(tokens, 2, 1, position)\n    print(\"OV path:\", path)\n    ablation = tools.ablate_head(tokens, 2, 1)\n    print(\"Ablation:\", ablation)\n    return {\"components\": [{\"type\": \"attention_head\", \"layer\": 2, \"head\": 1}]}\n",
-  "order": 3,
+  "order": 13,
   "schema_version": 1,
   "example_note": "The first position has no previous token and is excluded from the accuracy metric.",
   "explanation": {

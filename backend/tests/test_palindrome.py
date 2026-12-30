@@ -1,72 +1,31 @@
+import hashlib
 import json
+import runpy
+from itertools import combinations
 from pathlib import Path
+
+import pytest
+import torch
 
 from circuit_api.challenge_store import get_challenge
 from circuit_api.grader import grade_palindrome
 from circuit_api.model import ModelAdapter
 from circuit_api.palindrome import generate_examples, load_checkpoint
-from circuit_api.tools import ExperimentTools
+from circuit_api.palindrome_data import ALPHABET, DIGEST, LENGTHS, diagnostic, families
 
-
-CHECKPOINT = Path(__file__).parents[1] / "circuit_api" / "checkpoints" / "palindrome-machine.pt"
-
-RESEARCHER_SOURCE = '''
-import torch
-
-def evaluate_by_length(model, samples):
-    result = {}
-    for row in samples:
-        tokens = row["tokens"]
-        bucket = result.setdefault(len(tokens), {"correct": 0, "total": 0, "accuracy": 0.0})
-        bucket["correct"] += int(int(model(tokens)[-1].argmax()) == model.target_id(tokens))
-        bucket["total"] += 1
-    for bucket in result.values():
-        bucket["accuracy"] = bucket["correct"] / bucket["total"]
-    return result
-
-def mirrored_attention_mass(attention, content_length):
-    values = [attention[q, content_length + 1 - q]
-              for q in range(1, content_length + 1)
-              if content_length + 1 - q <= q]
-    return torch.stack(values).mean() if values else attention.new_zeros(())
-
-def predict_qk_logits(q, k):
-    return q @ k.transpose(-1, -2) / (q.shape[-1] ** 0.5)
-
-def predict_ov_output(pattern, values, w_o):
-    return pattern @ values @ w_o
-
-def patch_experiment(model, clean_tokens, corrupted_tokens, component, target_position, control_position):
-    clean = model.run_with_trace(clean_tokens)
-    result = {}
-    for key, position in (("target_margin", target_position), ("control_margin", control_position)):
-        internal_position = position + 1
-        if component["type"] == "attention_head":
-            layer, head = component["layer"], component["head"]
-            patched = model.run_with_trace(
-                corrupted_tokens,
-                patch=(layer, head, internal_position, clean.head_outputs[layer, head, internal_position]),
-            )
-        else:
-            layer = component["layer"]
-            patched = model.run_with_trace(
-                corrupted_tokens,
-                patch_mlp=(layer, internal_position, clean.mlp_outputs[layer, internal_position]),
-            )
-        result[key] = float(patched.logits[-1, 1] - patched.logits[-1, 0])
-    return result
-'''
+DOCS = Path(__file__).resolve().parents[2] / "docs/research"
+SOURCE = (DOCS / "palindrome_solution.py").read_text()
+CLAIM = runpy.run_path(str(DOCS / "palindrome_solution.py"))["submission"]
+CHECKPOINT = Path(__file__).parents[1] / "circuit_api/checkpoints/palindrome-machine.pt"
 
 
 def challenge():
     return get_challenge("palindrome-machine")
 
 
-def grade(milestone, claim=None, run=None, source=RESEARCHER_SOURCE, hidden=None):
-    item = challenge()
-    return grade_palindrome(claim or {}, run or {"events": []}, item["public_dataset"],
-                            hidden or item["hidden_dataset"], str(CHECKPOINT),
-                            milestone_id=milestone, source=source)
+def grade(stage, claim=CLAIM, source=SOURCE, record=None):
+    return grade_palindrome(claim, {}, [], [], str(CHECKPOINT), milestone_id=stage, source=source,
+                            record=record or {"head": claim.get("head"), "claim": claim})
 
 
 def test_checkpoint_provenance_and_documented_behavior_are_real():
@@ -104,170 +63,153 @@ def test_cached_trace_is_reused_and_exposes_real_tensor_shapes(monkeypatch):
     assert model.W_Q.shape[:2] == (3, 4)
 
 
-def test_shortcut_head_sweep_only_is_not_a_passing_research_mission():
-    item = challenge()
+
+def test_frozen_weights_and_controlled_groups():
+    assert hashlib.sha256(CHECKPOINT.read_bytes()).hexdigest() == DIGEST
+    groups = []
+    for split, lengths in LENGTHS.items():
+        rows = diagnostic(split)
+        assert sum(row["label"] for row in rows) == len(rows) // 2
+        assert all(row["label"] == (row["tokens"] == row["tokens"][::-1]) for row in rows)
+        groups.append({"".join(r["tokens"]) for r in rows})
+        for n in lengths:
+            for i in range(n):
+                if i == n-1-i:
+                    continue
+                for repeated in [True, False]:
+                    values = [r["tokens"][i] for r in rows if not r["label"] and r["position"] == i
+                              and len(r["tokens"]) == n and r["repeated"] == repeated]
+                    assert sorted(values) == list(ALPHABET)
+    assert all(a.isdisjoint(b) for a,b in combinations(groups, 2))
+    sets = runpy.run_path(str(DOCS/"palindrome_experiments.py"))["build_controlled_sets"](count=100)
+    for n,key in enumerate(("single_mismatch","two_mismatch","three_mismatch"),1):
+        assert all(sum(a!=b for a,b in zip(t,t[::-1])) == 2*n for t,_ in sets[key])
+
+
+@torch.inference_mode()
+def test_real_controls_and_fresh_revisions():
     model = load_checkpoint(str(CHECKPOINT))
-    event = ExperimentTools(model).ablate_head(item["public_dataset"][0], 0, 0)
-    event["drop"] = 1e12  # fabricated display value is ignored
-    result = grade("causality", {"components": [{"type": "attention_head", "layer": 0, "head": 0}]},
-                   {"events": [event]}, source="submission = {'components': [{'type':'attention_head','layer':0,'head':0}]}\n")
-    assert result["passed"]
-    assert result["score"] == 15
-    assert result["score"] < 40  # localization/ablation caps early evidence at 40 total points
-    assert result["checks"]["hidden_accuracy_drop"] < 0.5
+    all_prefixes = set()
+    for split, count, seed, attempt in [("public",3,147,0), ("development",8,147,0),
+                                        ("transfer",12,2901,0), ("transfer",12,2901,1)]:
+        groups = families(model, split, count, seed, attempt)
+        assert len(groups) == count * len(LENGTHS[split])
+        for group in groups:
+            prefix = group[0][:-1]
+            assert prefix not in all_prefixes
+            all_prefixes.add(prefix)
+            assert len(set(group)) == 3 and all(s[:-1] == prefix and s != s[::-1] for s in group)
+            assert [int(model(s)[-1].argmax()) for s in group] == [1,0,0]
 
 
-def test_wrong_candidate_and_destructive_component_list_do_not_pass_causality():
-    item = challenge()
-    model = load_checkpoint(str(CHECKPOINT))
-    event = ExperimentTools(model).ablate_head(item["public_dataset"][0], 2, 0)
-    wrong = grade("causality", {"components": [{"type": "attention_head", "layer": 2, "head": 0}]},
-                  {"events": [event]})
-    broad_components = [{"type": "attention_head", "layer": 0, "head": h} for h in range(4)]
-    destructive = grade("causality", {"components": broad_components}, {"events": [event]})
-    assert not wrong["passed"]
-    assert wrong["score"] <= 5
-    assert not destructive["passed"]
-    assert destructive["score"] <= 5
+def test_old_shortcuts_fail_and_qualitative_claims_are_distinct():
+    shortcut = {"components":[{"layer":0,"head":0}], "score":1e20}
+    assert not grade("discover", shortcut)["passed"]
+    assert not grade("discover", dict(mistake="DAE",control="DAG"))["passed"]
+    assert not grade("discover", dict(mistake="HGGH",control="HGGA"))["passed"]
+    for claim in [dict(alternative=CLAIM["head"]), dict(alternative_hypothesis=CLAIM["hypothesis"]),
+                  dict(rival_forecast=-1),dict(falsifier="")]:
+        assert not grade("falsify", CLAIM | claim)["passed"]
+    assert not grade("defense", record={"head":[0,0],"claim":CLAIM | {"forecast":1}})["passed"]
 
 
-def test_behavior_and_attention_functions_are_executed_on_private_inputs():
-    behavior = grade("behavior")
-    attention = grade("attention")
-    wrong_behavior_source = RESEARCHER_SOURCE.replace('bucket["correct"] += int(int(model(tokens)[-1].argmax()) == model.target_id(tokens))', 'bucket["correct"] += 1')
-    wrong = grade("behavior", source=wrong_behavior_source)
-    assert behavior["passed"] and behavior["score"] == 10
-    assert attention["passed"] and attention["score"] == 15
-    assert not wrong["passed"]
+@pytest.mark.parametrize("stage,source", [
+    ("characterize", "def error_counts(model, rows): return {}"),
+    ("locate", "def contrast(*args): return 0"),
+    ("explain", SOURCE.replace("q.numel()**0.5", "1")),
+    ("explain", SOURCE.replace("delta(donor, dest)", "delta(dest, donor)")),
+    ("falsify", "def transfer(model,a,b,c,head): return [1e10,0,0]"),
+    ("falsify", """def transfer(model,a,b,c,head):
+    for p in model.parameters(): p.zero_()
+    return [0,0,0]"""),
+    ("falsify", """def transfer(model,a,b,c,head):
+    def m(text): return float(model(text)[-1,1]-model(text)[-1,0])
+    # Copying EOS into a linear readout simply substitutes the donor margin.
+    return [m(b)-m(a),m(a)-m(b),m(b)-m(c)]"""),
+])
+def test_incorrect_computations_and_destructive_shortcuts(stage,source):
+    assert not grade(stage, source=source)["passed"]
 
 
-def test_raw_qk_and_ov_tensor_implementations_pass_hidden_replay():
-    result = grade("mechanism")
-    assert result["passed"]
-    assert result["score"] == 25
-    checks = result["checks"]["tensor_reconstruction"]
-    assert checks["qk_passed"] == checks["qk_total"] == 25
-    assert checks["ov_passed"] == checks["ov_total"] == 25
+def test_negative_result_retains_measurement_credit_and_another_route_passes():
+    wrong = grade("defense", CLAIM | {"forecast":14,"rival_forecast":-8})
+    assert not wrong["passed"] and wrong["score"] == 5
+    assert wrong["checks"]["contrast"] < 0 and wrong["checks"]["standard_error"] > 0
+    assert "comparison head" in wrong["feedback"][1]
+    wrong_mechanism = grade("defense", CLAIM | {"hybrid_sign":"negative"})
+    assert not wrong_mechanism["passed"] and "opposite sign" in wrong_mechanism["feedback"][0]
+    other = grade("defense", CLAIM | {"head":[0,1],"alternative":[0,3],"forecast":-7})
+    assert other["passed"], other
+    values_route = grade("defense", CLAIM | {"head":[1,0], "alternative":[0,0], "forecast":12,
+                                             "rival_forecast":-6, "hybrid_sign":"negative"})
+    assert values_route["passed"], values_route
 
 
-def test_wrong_tensor_formula_fails_mechanism_milestone():
-    bad = RESEARCHER_SOURCE.replace('q @ k.transpose(-1, -2) / (q.shape[-1] ** 0.5)', 'q @ k.transpose(-1, -2)')
-    result = grade("mechanism", source=bad)
-    assert not result["passed"]
-    assert result["score"] < 25
+def test_zero_last_block_route_can_be_a_control_but_cannot_explain_the_decision():
+    null = grade("falsify", CLAIM | {"head":[2,1],"alternative":[0,0]})
+    assert not null["passed"] and null["score"] == 5 and null["checks"]["null_route"]
+    assert grade("falsify", CLAIM | {"alternative":[2,1]})["passed"]
 
 
-def test_target_patch_and_earlier_causal_position_control_generalize():
-    claim = {"components": [{"type": "attention_head", "layer": 0, "head": 0}],
-             "mechanism_prediction": {"component": {"type": "attention_head", "layer": 0, "head": 0}}}
-    result = grade("information_flow", claim)
-    check = result["checks"]["patch_experiment"]
-    assert result["passed"]
-    assert check["pairs_matched"] >= 8
-    assert check["mean_absolute_target_change"] > check["mean_absolute_control_change"] + 1.5
-    assert check["target_restoration_rate"] < 0.25
+@pytest.mark.parametrize("name", ["palindrome-machine", "replicas/machine-a", "replicas/machine-b",
+                                  "replicas/machine-c", "replicas/machine-d"])
+def test_research_transformerlens_copy_preserves_classifier_and_activations(name):
+    from transformer_lens import HookedTransformer, utils
+
+    original = ModelAdapter(load_checkpoint(str(CHECKPOINT.parent / (name + ".pt"))))
+    lens = original.lens
+    assert isinstance(lens, HookedTransformer) and original.lens is lens
+    assert (original.cfg.n_layers, original.cfg.n_heads, lens.cfg.d_mlp) == (3, 4, 96)
+    assert lens.to_str_tokens("DAD") == ["<BOS>", "D", "A", "D", "<EOS>"]
+    texts = ["DAD", "DAG", "HABAAACBCAAB"]
+    logits, cache = lens.run_with_cache(texts)
+    for b, text in enumerate(texts):
+        n = len(text) + 2
+        trace = original.run_with_trace(text)
+        torch.testing.assert_close(logits[b, :n], trace.logits, atol=4e-5, rtol=1e-5)
+        for i in range(lens.cfg.n_layers):
+            for site, original_output in (("post", trace.mlp_activations), ("mlp_out", trace.mlp_outputs),
+                                          ("resid_post", trace.residual_by_layer[1:])):
+                torch.testing.assert_close(cache[site, i][b, :n], original_output[i], atol=2e-5, rtol=1e-5)
+            torch.testing.assert_close(cache["pattern", i][b, :, :n, :n], trace.attention[i], atol=3e-6, rtol=1e-5)
+
+    def zero(x, hook):
+        return torch.zeros_like(x)
+    altered = lens.run_with_hooks("DAG", fwd_hooks=[(utils.get_act_name("mlp_out", 1), zero)])
+    torch.testing.assert_close(altered[0], original("DAG", ablate_mlp=1), atol=4e-5, rtol=1e-5)
 
 
-def test_final_residual_replacement_cannot_pass_upstream_information_flow():
-    claim = {"residual_locations": [{"layer": 2, "position": -1}]}
-    result = grade("information_flow", claim, source="submission = {'residual_locations': [{'layer':2,'position':-1}]}\n")
-    assert not result["passed"]
-    assert result["score"] == 0
+def test_guided_grader_accepts_native_lens_hooks():
+    source = """from transformer_lens import utils
 
+def contrast(model, text, other, head):
+    _, cache = model.lens.run_with_cache(text)
+    p = cache['pattern', head[0]][0, head[1], -2]
+    return p[1] - p[other + 1]
 
-def test_researcher_can_defend_mechanism_and_genuine_alternative_without_fixed_ids():
-    claim = {
-        "components": [{"type": "mlp", "layer": 0}],
-        "mechanism_prediction": {"component": {"type": "mlp", "layer": 0}},
-        "alternative_component": {"type": "attention_head", "layer": 0, "head": 2},
-        "prediction": {"candidate_vs_alternative": "greater", "candidate_restoration": "rare"},
-        "hypothesis": "The first MLP transforms early attention evidence into a larger class-margin change.",
-        "alternative_hypothesis": "A correlated head is sufficient and the MLP only changes confidence.",
-    }
-    result = grade("defend", claim)
-    comparison = result["checks"]["candidate_alternative_patch_comparison"]
-    assert result["passed"]
-    assert comparison["observed_relation"] == "greater"
-    assert result["checks"]["relation_supported"]
-    assert result["checks"]["restoration_supported"]
-
-
-def test_incorrect_mechanistic_prediction_fails_defense_milestone():
-    claim = {
-        "components": [{"type": "attention_head", "layer": 0, "head": 0}],
-        "mechanism_prediction": {"component": {"type": "attention_head", "layer": 0, "head": 0}},
-        "alternative_component": {"type": "attention_head", "layer": 0, "head": 2},
-        "prediction": {"candidate_vs_alternative": "less", "candidate_restoration": "common"},
-        "hypothesis": "Candidate output should change the class margin more than the alternative.",
-        "alternative_hypothesis": "The alternative is the stronger causal route.",
-    }
-    result = grade("defend", claim)
-    assert not result["passed"]
-    assert not result["checks"]["relation_supported"]
-    assert not result["checks"]["restoration_supported"]
-
-
-def test_new_seed_does_not_break_behavior_metric_implementation():
-    model = load_checkpoint(str(CHECKPOINT))
-    alternate = [tokens for tokens, _ in generate_examples(80, seed=44501)]
-    result = grade("behavior", hidden=alternate)
-    assert result["passed"]
-
-
-def test_causal_score_is_an_effect_comparison_not_mislabeled_specificity():
-    item = challenge()
-    model = load_checkpoint(str(CHECKPOINT))
-    tools = ExperimentTools(model)
-    event = tools.ablate_mlp(item["public_dataset"][0], 0)
-    result = grade("causality", {"components": [{"type": "mlp", "layer": 0}]}, {"events": [event]})
-    assert result["passed"]
-    assert "not task specificity" in result["checks"]["comparison_label"]
-
-
-def test_three_research_journeys_separate_shortcut_experiment_and_researcher():
-    item = challenge()
-    model = load_checkpoint(str(CHECKPOINT))
-    tools = ExperimentTools(model)
-
-    # A: a sweep with a picked head cannot satisfy the first milestone, and
-    # even when allowed to submit a causality claim earns only that stage.
-    shortcut_source = """def sweep(model):
-    return [(layer, head) for layer in range(model.n_layers) for head in range(model.n_heads)]
-submission = {"components": [{"type": "attention_head", "layer": 0, "head": 0}]}
+def ablate_pair(model, mistake, control, head):
+    def remove(x, hook):
+        x[:, :, head[1]] = 0
+    lens = model.lens
+    before = lens([mistake, control])
+    after = lens.run_with_hooks([mistake, control], fwd_hooks=[(utils.get_act_name("result", head[0]), remove)])
+    delta = (after - before)[:, -1]
+    return delta[:, 1] - delta[:, 0]
 """
-    shortcut = grade("behavior", {"components": [{"type": "attention_head", "layer": 0, "head": 0}]},
-                     {"events": []}, source=shortcut_source)
-    head_event = tools.ablate_head(item["public_dataset"][0], 0, 0)
-    shortcut_causal = grade("causality", {"components": [{"type": "attention_head", "layer": 0, "head": 0}]},
-                            {"events": [head_event]}, source=shortcut_source)
-    assert not shortcut["passed"] and shortcut["score"] == 0
-    assert shortcut_causal["passed"] and shortcut_causal["score"] == 15
+    report = grade("locate", source=source)
+    assert report["passed"], report
 
-    # B: the experimentalist implements the behavior/attention measures and
-    # establishes causal contribution, but has no QK/OV or patch evidence.
-    early = [grade(stage) for stage in ("behavior", "attention")]
-    mlp_event = tools.ablate_mlp(item["public_dataset"][0], 0)
-    early.append(grade("causality", {"components": [{"type": "mlp", "layer": 0}]},
-                       {"events": [mlp_event]}))
-    experimentalist_points = sum(result["score"] for result in early)
-    assert all(result["passed"] for result in early)
-    assert experimentalist_points == 40
-    assert not grade("mechanism", source="").get("passed")
 
-    # C: all six code contracts and hidden causal predictions pass. The
-    # selected MLP-vs-head comparison is intentionally not the reference head pair.
-    researcher_claim = {
-        "components": [{"type": "mlp", "layer": 0}],
-        "mechanism_prediction": {"component": {"type": "mlp", "layer": 0}},
-        "alternative_component": {"type": "attention_head", "layer": 0, "head": 2},
-        "prediction": {"candidate_vs_alternative": "greater", "candidate_restoration": "rare"},
-        "hypothesis": "Replacing MLP0 output at the changed position will move the class margin more than at its mirrored control.",
-        "alternative_hypothesis": "A correlated attention head will produce a larger target-site margin change than MLP0.",
-    }
-    journey = [grade("behavior"), grade("attention")]
-    mlp_event = tools.ablate_mlp(item["public_dataset"][0], 0)
-    journey.append(grade("causality", researcher_claim, {"events": [mlp_event]}))
-    journey.extend(grade(stage, researcher_claim) for stage in ("mechanism", "information_flow", "defend"))
-    assert [result["passed"] for result in journey] == [True] * 6
-    assert sum(result["score"] for result in journey) == 100
-    assert journey[-1]["checks"]["relation_supported"]
+@pytest.mark.parametrize("challenge_id", ["palindrome-machine", "center-mismatch"])
+def test_research_lens_examples_in_real_worker(challenge_id):
+    from circuit_api.runner import run_code
+
+    item = get_challenge(challenge_id)
+    if challenge_id == "center-mismatch":
+        item["model"]["name"] = "machine-a"
+    snippets = [t["example"] for t in item["tool_reference"]
+                if "lens" in t["name"] or "Forward hooks" in t["name"]]
+    result = run_code("\n".join([item["starter_code"], *snippets]), challenge_id, item)
+    assert result["status"] == "complete", result
+    assert "blocks.1.hook_mlp_out" in result["stdout"]
+    assert "torch.Size([1, 4, 5, 5])" in result["stdout"]

@@ -1,0 +1,12 @@
+{
+  "seed": 253,
+  "steps": 1300,
+  "batch_size": 64,
+  "lr": 0.008,
+  "optimizer": "AdamW",
+  "routing_loss_weight": 0.4,
+  "matched_decoy": false,
+  "hits": 2560,
+  "predictions": 2560,
+  "sha256": "edbaa149716fe96a96ac2b88b810e1bde5319effd9288fd3d15bf2d2e49f4248"
+}

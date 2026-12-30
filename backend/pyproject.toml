@@ -9,6 +9,13 @@ dependencies = [
   "numpy>=1.26,<3",
   "matplotlib>=3.9,<4",
   "torch==2.6.0",
+  "transformer-lens==2.18.0",
+  "transformers>=4.57,<5",
+  "pyarrow>=16,<23",
+  "datasets>=3.6,<5",
+  "authlib>=1.6,<2",
+  "itsdangerous>=2.2,<3",
+  "httpx>=0.28,<1",
 ]
 
 [project.optional-dependencies]

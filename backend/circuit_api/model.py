@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any, Sequence
 
 import torch
@@ -36,6 +37,18 @@ class ModelAdapter(nn.Module):
         super().__init__()
         self.inner = model
 
+    @cached_property
+    def lens(self):
+        """A separate, editable TransformerLens copy of the research checkpoint."""
+        if getattr(self.inner, "behavior", None) not in ("palindrome", "letters"):
+            raise AttributeError("This archived checkpoint has no TransformerLens conversion.")
+        from .lens import convert
+        return convert(self.inner)
+
+    @property
+    def cfg(self):
+        return self.lens.cfg
+
     def __getattr__(self, name: str):
         try:
             return super().__getattr__(name)
@@ -55,11 +68,18 @@ class ModelAdapter(nn.Module):
             options.update(ablate_mlp=ablate_mlp, patch_mlp=patch_mlp)
         return self.inner.run_with_trace(tokens, **options)
 
+    def _tokens(self, prompt):
+        if isinstance(prompt, str):
+            if getattr(self.inner, "behavior", None) in ("palindrome", "letters"):
+                return list("".join(prompt.split()))
+            return prompt.split()
+        return prompt
+
     def run(self, prompt: Sequence[str] | str) -> Tensor:
-        return self(prompt.split() if isinstance(prompt, str) else prompt)
+        return self(self._tokens(prompt))
 
     def run_with_cache(self, prompt: Sequence[str] | str, *, ablate=None) -> tuple[Tensor, dict[str, Tensor]]:
-        tokens = prompt.split() if isinstance(prompt, str) else prompt
+        tokens = self._tokens(prompt)
         trace = self.run_with_trace(tokens, ablate=ablate)
         return trace.logits, self.activation_cache(tokens, ablate=ablate, trace=trace)
 
@@ -67,33 +87,33 @@ class ModelAdapter(nn.Module):
         return self.run(prompt)
 
     def get_attention(self, prompt: Sequence[str] | str, layer: int, head: int) -> Tensor:
-        tokens = prompt.split() if isinstance(prompt, str) else prompt
+        tokens = self._tokens(prompt)
         return self.run_with_trace(tokens).attention[layer, head]
 
     def get_q(self, prompt: Sequence[str] | str, layer: int, head: int) -> Tensor:
-        tokens = prompt.split() if isinstance(prompt, str) else prompt
+        tokens = self._tokens(prompt)
         trace = self.run_with_trace(tokens)
         if trace.query is None:
             raise ValueError("This model does not expose query activations")
         return trace.query[layer, head]
 
     def get_k(self, prompt: Sequence[str] | str, layer: int, head: int) -> Tensor:
-        tokens = prompt.split() if isinstance(prompt, str) else prompt
+        tokens = self._tokens(prompt)
         trace = self.run_with_trace(tokens)
         if trace.key is None:
             raise ValueError("This model does not expose key activations")
         return trace.key[layer, head]
 
     def get_v(self, prompt: Sequence[str] | str, layer: int, head: int) -> Tensor:
-        tokens = prompt.split() if isinstance(prompt, str) else prompt
+        tokens = self._tokens(prompt)
         return self.run_with_trace(tokens).head_values[layer, head]
 
     def get_head_output(self, prompt: Sequence[str] | str, layer: int, head: int) -> Tensor:
-        tokens = prompt.split() if isinstance(prompt, str) else prompt
+        tokens = self._tokens(prompt)
         return self.run_with_trace(tokens).head_outputs[layer, head]
 
     def get_residual(self, prompt: Sequence[str] | str, layer: int | None = None) -> Tensor:
-        tokens = prompt.split() if isinstance(prompt, str) else prompt
+        tokens = self._tokens(prompt)
         name = "resid.final" if layer is None else f"blocks.{layer}.resid.post"
         return self.activation(tokens, name)
 
@@ -468,7 +488,10 @@ def load_ioi_checkpoint(path: str) -> IOIToyTransformer:
 
 
 def load_model(model_name: str, path: str) -> nn.Module:
-    if model_name == "palindrome-trained":
+    if model_name.startswith("foundation-"):
+        from .lens import load_foundation
+        return load_foundation(path)
+    if model_name == "palindrome-trained" or model_name.startswith("machine-"):
         from .palindrome import load_checkpoint as load_palindrome_checkpoint
         return load_palindrome_checkpoint(path)
     if model_name == "induction-toy":
@@ -481,7 +504,7 @@ def load_model(model_name: str, path: str) -> nn.Module:
 
 
 def make_tokenizer(model_name: str, width: int) -> SequenceTokenizer | IOITokenizer:
-    if model_name == "palindrome-trained":
+    if model_name == "palindrome-trained" or model_name.startswith("machine-"):
         from .palindrome import PalindromeTokenizer
         return PalindromeTokenizer()
     if model_name == "ioi-toy":
