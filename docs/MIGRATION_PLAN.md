@@ -24,7 +24,7 @@ The React/TypeScript/Monaco editor, FastAPI API, SQLite drafts/history, JSON cha
 
 ## TransformerLens migration
 
-Foundations learners use TransformerLens directly. The CPU conversion preserves learned projections, block normalization, the linear readout and the letter vocabulary. The input-only padding row lets researchers work with batches. The grader builds expected tensors independently with the training implementation. The guided and open classifiers retain the original adapter alongside a TransformerLens copy at `model.lens`. The Center Problem records supported named forward edits in the original replay layout. See [the hook and cache example](../README.md#working-with-transformerlens).
+Foundations learners use TransformerLens directly. The CPU conversion preserves learned projections, block normalization, the linear readout and the letter vocabulary. The input-only padding row lets researchers work with batches. The grader builds expected tensors independently with the training implementation. The guided and open classifiers retain the original adapter alongside a TransformerLens copy at `model.lens`. The Center Problem records supported named forward edits in the original replay layout. See [the hook and cache example](WORKSPACE.md#working-with-transformerlens).
 
 ## Current limitations and follow-up
 
