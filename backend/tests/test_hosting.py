@@ -36,13 +36,13 @@ def google():
 @pytest.fixture
 def lab(tmp_path, monkeypatch, google):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "hosted.sqlite3")
-    for key, value in dict(CIRCUIT_HOSTED="1", CIRCUIT_SANDBOX_SPARES="0", CIRCUIT_PUBLIC_URL=URL, CIRCUIT_GOOGLE_CLIENT_ID="client",
+    for key, value in dict(CIRCUIT_HOSTED="1", CIRCUIT_SANDBOX="local", CIRCUIT_SANDBOX_SPARES="0", CIRCUIT_PUBLIC_URL=URL, CIRCUIT_GOOGLE_CLIENT_ID="client",
                            CIRCUIT_GOOGLE_CLIENT_SECRET="secret", CIRCUIT_OIDC_URL=google.url + "/config").items():
         monkeypatch.setenv(key, value)
     accounts.google.cache_clear()
     limits._recent.clear()
     limits._busy.clear()
-    monkeypatch.setattr(limits, "_slots", None)
+    monkeypatch.setattr(limits, "_slots", {})
     # The real check starts a container. test_sandbox.py covers it.
     monkeypatch.setattr(main, "ready_to_host", lambda: None)
     clients = []
@@ -226,8 +226,10 @@ def test_one_notebook_each_and_a_clear_message_when_full(monkeypatch):
     class Fake:
         def __init__(self, item):
             self.lock, self.used, self.expires, self.closed = threading.Lock(), time.monotonic(), None, False
+            self.number, self.notebook = 0, None
 
-        def execute(self, source, timeout):
+        def execute(self, source, timeout, **request):
+            self.number += 1
             return {"stdout": source}
 
         def close(self):

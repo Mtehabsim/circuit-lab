@@ -29,6 +29,7 @@ LABEL = "circuit=learner"
 READY = b"__CIRCUIT_READY__\n"  # worker/warm.py says this when a job begins.
 START_SECONDS = 90
 REFILL_SECONDS = 8
+MEMORY_WAIT = 20
 MEMORY_FLOOR = 1000  # Megabytes that must be free before another container starts.
 log = logging.getLogger("circuit.sandbox")
 # Everything a child process may inherit. Never copy os.environ: it can hold the server's secrets.
@@ -127,6 +128,9 @@ def start(script: str, folder: Path, *, seconds: float, models: tuple[Path, ...]
 
 def _create(*labels: str) -> str:
     """Start a container that loads its libraries and then waits for one job. It can see none of this server's disk."""
+    patience = time.monotonic() + MEMORY_WAIT
+    while free_memory() < MEMORY_FLOOR and time.monotonic() < patience:
+        time.sleep(0.5)  # Another job is probably about to finish.
     if free_memory() < MEMORY_FLOOR:
         raise RunnerUnavailable("The server is out of memory for now. Your code is saved. Try again in a few minutes.")
     name = f"circuit-{uuid.uuid4().hex}"

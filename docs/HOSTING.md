@@ -28,9 +28,11 @@ Set the following variables in the API service environment. Keep credentials out
 | `CIRCUIT_PUBLIC_URL` | The public HTTPS origin without a path, such as `https://lab.example.com` |
 | `CIRCUIT_GOOGLE_CLIENT_ID`, `CIRCUIT_GOOGLE_CLIENT_SECRET` | Credentials for the Google OAuth client |
 | `CIRCUIT_DB_PATH` | Optional absolute path for persistent SQLite storage. Use the same path for administration commands. |
-| `CIRCUIT_MAX_NOTEBOOKS`, `CIRCUIT_MAX_JOBS` | Server limits for open notebooks and simultaneous runs. Defaults are 10 and 4. |
+| `CIRCUIT_MAX_NOTEBOOKS`, `CIRCUIT_MAX_JOBS`, `CIRCUIT_MAX_GRADES` | Server limits for open notebooks, simultaneous runs and simultaneous grading. Defaults are 10, 4 and 2. |
 | `CIRCUIT_SANDBOX_MEMORY`, `CIRCUIT_TIME_SCALE` | Per-container memory and execution time multiplier. Defaults are `1g` and `1`. |
 | `CIRCUIT_SANDBOX_SPARES` | Number of learner containers to keep ready. Defaults to 3. |
+
+Each open notebook uses about 560 MB and each ready container about 340 MB, so plan on 12 GB of memory for ten notebooks. On an 8 GB server, set `CIRCUIT_MAX_NOTEBOOKS` to 6. When memory runs low the server refuses new work and tells the learner to try again.
 
 Start the API in that environment.
 

@@ -181,6 +181,89 @@ def execute(source, space, cell=False):
     return result
 
 
+def reply(result):
+    print(RESULT_MARKER + json.dumps(result, allow_nan=False), flush=True)
+
+
+def serve(folder, space):
+    """Answer one person's runs from copies of this process, which never runs their code itself.
+
+    Loading the libraries takes seconds and copying a process takes milliseconds. A notebook is one copy that lives
+    on between cells. A script, or a notebook started afresh, gets a new copy that has seen nothing.
+    """
+    import random
+    import shutil
+    import signal
+
+    def split(work):
+        """Start a copy. It takes requests from one pipe and marks each finished one on another."""
+        (take, give), (check, done) = os.pipe(), os.pipe()
+        pid = os.fork()
+        if pid:
+            os.close(take)
+            os.close(done)
+            return pid, os.fdopen(give, "wb", buffering=0), check
+        os.close(give)
+        os.close(check)
+        os.setsid()
+        os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+        # Copies would otherwise all draw the same "random" numbers.
+        random.seed()
+        np.random.seed()
+        with os.fdopen(take, "rb") as requests:
+            for line in requests:
+                work(json.loads(line)["source"])
+                os.write(done, b".")
+        os._exit(0)
+
+    def ask(copy, line):
+        copy[1].write(line)
+        if os.read(copy[2], 1) != b".":
+            os._exit(1)  # The learner's code ended Python itself. The server reports that.
+
+    def end(copy):
+        pid, give, check = copy
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        os.waitpid(pid, 0)
+        give.close()
+        os.close(check)
+
+    def cell(source):
+        import linecache
+        linecache.clearcache()
+        (folder / "solution.py").write_text(source)
+        reply(execute(source, space, cell=True))
+
+    def script(source):
+        (folder / "solution.py").write_text(source)
+        reply(execute(source, space))
+
+    # Without this, the garbage collector touches every loaded object in each copy, and memory it touches is duplicated.
+    import gc
+    gc.collect()
+    gc.freeze()
+    notebook = None
+    for line in sys.stdin.buffer:
+        request = json.loads(line)
+        if request.get("script"):
+            copy = split(script)
+            ask(copy, line)
+            end(copy)
+            continue
+        if notebook and request.get("fresh"):
+            end(notebook)
+            notebook = None
+            for place, keep in ((folder, "challenge.json"), (Path("/tmp"), "mpl")):
+                for item in place.iterdir():
+                    if item.name != keep:
+                        shutil.rmtree(item, ignore_errors=True) if item.is_dir() and not item.is_symlink() else item.unlink(missing_ok=True)
+        notebook = notebook or split(cell)
+        ask(notebook, line)
+
+
 def main():
     folder = Path(os.environ.get("CIRCUIT_JOB_DIR", "/job"))
     try:
@@ -190,6 +273,9 @@ def main():
             budget = 4 * 1024**3
             resource.setrlimit(resource.RLIMIT_AS, (budget, budget))
         space = workspace()
+        if os.environ.get("CIRCUIT_COPIES"):
+            serve(folder, space)
+            return
         if "--kernel" in sys.argv:
             for line in sys.stdin:
                 source = json.loads(line)["source"]

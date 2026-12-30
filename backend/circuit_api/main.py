@@ -76,10 +76,28 @@ class NotebookRequest(investigation_api.Session):
     challenge_id: str
 
 
+def has_notebook(request):
+    return request.challenge_id in (investigation_api.ID, "palindrome-machine") or request.challenge_id in EXERCISES
+
+
+def run_in_container(request, item, source, options):
+    """Use the container this person already has open. Its libraries are loaded, so even a fresh start is quick."""
+    try:
+        if request.notebook:
+            return kernel.run_cell(notebook_key(request, item), item, source, notebook=request.notebook, fresh=request.reset, **options)
+        result = kernel.run_cell(notebook_key(request, item), item, source, script=True, **options)
+        return {key: value for key, value in result.items() if key not in ("kernel", "execution")}
+    except kernel.Full:
+        if request.notebook:
+            raise
+        return run_code(source, request.challenge_id, item, **options)
+
+
 def notebook_key(request, item):
-    if request.challenge_id not in (investigation_api.ID, "palindrome-machine") and request.challenge_id not in EXERCISES:
+    if not has_notebook(request):
         raise HTTPException(404, "No notebook for this challenge.")
-    return (request.session_id, request.notebook, request.challenge_id, item["model"]["name"], item.get("allow_triples"))
+    # A container serves all of one person's runs on a problem, so it does not belong to one page.
+    return (request.session_id, None if sandbox.mode() == "docker" else request.notebook, request.challenge_id, item["model"]["name"], item.get("allow_triples"))
 
 
 @app.post("/api/notebooks/restart")
@@ -95,7 +113,7 @@ def restart(request: NotebookRequest):
     try:
         key = notebook_key(request, item)
         for flag in (None, False, True):
-            kernel.restart((*key[:-1], flag))
+            kernel.restart((*key[:-1], flag), notebook=request.notebook)
     except RunnerUnavailable as exc:
         raise HTTPException(409, str(exc)) from exc
     return {"restarted": True}
@@ -256,7 +274,9 @@ def create_run(request: RunRequest) -> dict[str, Any]:
     with limits.turn(request.session_id, "run"):
         number = db.create_run(run_id, request.session_id, request.challenge_id, request.source)
         try:
-            if request.notebook:
+            if sandbox.mode() == "docker" and (request.notebook or has_notebook(request)):
+                result = run_in_container(request, item, source, options)
+            elif request.notebook:
                 key = notebook_key(request, item)
                 if request.reset:
                     kernel.restart(key)

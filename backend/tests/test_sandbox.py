@@ -180,8 +180,38 @@ def test_spares_are_used_once_and_a_dead_one_is_replaced(monkeypatch):
 
 def test_a_full_server_refuses_instead_of_freezing(monkeypatch):
     monkeypatch.setattr(sandbox, "free_memory", lambda: 500)
+    monkeypatch.setattr(sandbox, "MEMORY_WAIT", 1)
     with pytest.raises(RunnerUnavailable, match="out of memory"):
         attack("print('hi')")
+
+
+def test_fresh_runs_share_a_container_but_nothing_else():
+    key, item = ("ada", None), get_challenge(CHALLENGE)
+    cell = lambda source, **k: kernel.run_cell(key, item, source, **{"notebook": "tab", **k})
+    script = lambda source, **k: kernel.run_cell(key, item, source, script=True, **k)
+    kernel.run_cell(key, item, "kept = 1\nopen('/tmp/note', 'w').write('x')\nmodel.W_U.data.zero_()", notebook="tab")
+    container = kernel._registry[key].job.container
+    # A script sees none of the notebook's variables or changes to the model, and leaves the notebook alone.
+    assert "NameError" in script("print(kept)")["traceback"]
+    assert script("print(bool(model.W_U.any()))")["stdout"].strip() == "True"
+    numbers = {script("import random, numpy\nprint(random.random(), numpy.random.rand())")["stdout"] for _ in range(3)}
+    assert len(numbers) == 3
+    assert script("submission = {'head': [0, 1]}\nplt.plot([1, 2])")["artifacts"]
+    assert cell("print(kept)")["stdout"].strip() == "1"
+    # A fresh start, or another page, clears variables, the model and files.
+    started = time.monotonic()
+    fresh = cell("import os\nprint('kept' in globals(), bool(model.W_U.any()), os.path.exists('/tmp/note'))", fresh=True)
+    assert fresh["stdout"].split() == ["False", "True", "False"] and fresh["execution"] == 1
+    assert time.monotonic() - started < sandbox.scaled(2)
+    cell("kept = 2")
+    assert "NameError" in cell("print(kept)", notebook="another tab")["traceback"]
+    assert kernel._registry[key].job.container == container
+    # Leftover processes from a script do not outlive it.
+    script("import subprocess\nsubprocess.Popen(['sleep', '600'])")
+    assert script("import glob\nprint(sum(b'sleep' in open(p, 'rb').read() for p in glob.glob('/proc/[0-9]*/cmdline')))")["stdout"].strip() == "0"
+    with pytest.raises(RunnerUnavailable, match="Python stopped"):
+        script("import os\nos._exit(3)")
+    assert key not in kernel._registry
 
 
 def test_large_results_arrive_whole():

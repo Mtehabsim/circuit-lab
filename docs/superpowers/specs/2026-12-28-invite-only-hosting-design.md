@@ -110,10 +110,12 @@ Google rather than GitHub; one notebook per person; 10 notebooks in total; 30 ru
 ## Decisions made while building
 
 - **Learner results are never unpickled.** Experiment tensors used to come back as a PyTorch file, which can attack the program that opens it. They now come back as plain JSON.
+- **Containers are loaded in advance.** Loading PyTorch and TransformerLens takes several seconds, so a few containers wait ready. Each serves one person, then is destroyed. Files are sent in, so no part of the server's disk is attached.
+- **One person's runs on a problem share a container.** Each fresh run is a clean copy of a process that has never run their code. A submission always gets a container of its own.
 - **Learner output is filtered.** Only known fields with the expected types are kept, so a script cannot make its result look like a grade.
 - **The startup check starts a real container.** It refuses to go on if that container has network access, a writable image, root, or the server's own kernel, which would mean gVisor is missing.
 - **Containers stop themselves.** Each has its own time limit, in case the server dies before stopping it.
-- **Extra limits:** four jobs at once across the server, with others waiting up to 45 seconds; 1,500 runs and 300 submissions a day per person; output kept for each person's latest 300 runs and all submitted ones. Code is always kept.
+- **Extra limits:** four runs and two submissions at once across the server, with others waiting up to 90 seconds; 1,500 runs and 300 submissions a day per person; output kept for each person's latest 300 runs and all submitted ones. Code is always kept.
 - **A full server never closes a notebook used in the last five minutes.**
 - **Newer work from another device wins** when a page opens. The browser's copy stays available through Undo.
 - **The Jupyter export is hidden when hosted**, because it needs a local copy of CircuitLab.

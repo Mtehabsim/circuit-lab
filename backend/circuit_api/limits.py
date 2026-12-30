@@ -17,7 +17,7 @@ WAIT_SECONDS = 90
 _guard = threading.Lock()
 _recent = defaultdict(deque)
 _busy = set()
-_slots = None
+_slots = {}
 
 
 def _allow(owner, kind, now):
@@ -34,26 +34,27 @@ def _allow(owner, kind, now):
 @contextmanager
 def turn(owner, kind):
     """One job at a time per person, and only as many at once as the server can carry. Others wait briefly."""
-    global _slots
     if not hosted():
         yield
         return
     if db.stored(owner) > STORAGE:
         raise HTTPException(507, "Your account has used all of its storage. Ask the person who invited you to clear some.")
     with _guard:
-        if _slots is None:
-            _slots = threading.BoundedSemaphore(int(os.environ.get("CIRCUIT_MAX_JOBS", "4")))
+        if not _slots:
+            # Grading loads a second copy of the libraries. Too many at once fill the memory and then wait on each other.
+            _slots.update(run=threading.BoundedSemaphore(int(os.environ.get("CIRCUIT_MAX_JOBS", "4"))),
+                          submission=threading.BoundedSemaphore(int(os.environ.get("CIRCUIT_MAX_GRADES", "2"))))
         if owner in _busy:
             raise HTTPException(429, "Your last run is still going. Wait for it to finish.")
         _allow(owner, kind, time.monotonic())
         _busy.add(owner)
     try:
-        if not _slots.acquire(timeout=WAIT_SECONDS):
+        if not _slots[kind].acquire(timeout=WAIT_SECONDS):
             raise HTTPException(503, "The server is busy. Your code is saved. Try again in a minute.")
         try:
             yield
         finally:
-            _slots.release()
+            _slots[kind].release()
     finally:
         with _guard:
             _busy.discard(owner)

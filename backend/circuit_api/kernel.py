@@ -25,17 +25,23 @@ def limit():
     return int(os.environ.get("CIRCUIT_MAX_NOTEBOOKS", "10" if hosted() else "4"))
 
 
+class Full(RunnerUnavailable):
+    pass
+
+
 class Kernel:
     def __init__(self, item):
         self.folder = job_folder("kernel-")
         root = Path(self.folder.name)
         models, settings = learner_files(item, root)
         self.job = sandbox.start("entrypoint.py", root, seconds=LIFETIME_SECONDS, models=models,
-                                 args=("--kernel",), stdin=True, **settings)
+                                 args=("--kernel",), stdin=True, **settings,
+                                 **({"CIRCUIT_COPIES": "1"} if sandbox.mode() == "docker" else {}))
         self.process = self.job.process
         self.lock = threading.Lock()
         self.id = uuid.uuid4().hex
         self.number = 0
+        self.notebook = None  # Whose variables a container holds. Unused in local mode.
         self.expires = None
         self.used = time.monotonic()
 
@@ -48,11 +54,11 @@ class Kernel:
             stream.close()
         self.folder.cleanup()
 
-    def execute(self, source, timeout):
+    def execute(self, source, timeout, **request):
         proc = self.process
         timeout = sandbox.scaled(timeout)
         deadline = time.monotonic() + timeout
-        packet = memoryview((json.dumps({"source":source}) + "\n").encode())
+        packet = memoryview((json.dumps({"source":source, **request}) + "\n").encode())
         out, err = bytearray(), bytearray()
         with selectors.DefaultSelector() as sel:
             os.set_blocking(proc.stdin.fileno(), False)
@@ -87,16 +93,18 @@ class Kernel:
                         raise RunnerUnavailable("Cell output exceeded 1 MB.")
                     if out.endswith(b"\n") and b"__CIRCUIT_RESULT__=" in out:
                         result = parse_result(out.rsplit(b"__CIRCUIT_RESULT__=", 1)[1])
-                        self.number += 1
+                        self.number += not request.get("script")
                         return {**public_result({**result, "stderr":err.decode(errors="replace")}),
                                 "kernel":self.id, "execution":self.number}
 
 
-def restart(key, expected=None):
+def restart(key, expected=None, notebook=None):
     with _guard:
         kernel = _registry.get(key)
         if not kernel or (expected and expected != kernel.expires):
             return
+        if notebook and kernel.notebook not in (None, notebook):
+            return  # Another tab is using it now.
         if kernel.lock.locked():
             if expected:
                 return
@@ -125,14 +133,15 @@ def _open(key, item):
                 if _registry[other].lock.locked():
                     raise RunnerUnavailable("Your other notebook is still running a cell. Wait for it to finish.")
                 closing.append(_registry.pop(other))
-                notice = "Opening this notebook closed your other one. Its code is saved, but its variables are gone."
+                if closing[-1].number:
+                    notice = "Opening this notebook closed your other one. Its code is saved, but its variables are gone."
         if len(_registry) + len(_opening) >= limit():
             # A closed tab or crashed browser may never release its slot. Give it to whoever is working.
             spare = time.monotonic() - (SPARE_SECONDS if hosted() else 0)
             idle = [k for k, other in _registry.items() if not other.lock.locked() and other.used <= spare]
             if not idle:
-                raise RunnerUnavailable("Every notebook on this server is in use. Try again in a few minutes, or use Run all fresh."
-                                        if hosted() else f"{len(_registry)} cells are already running. Try again when one finishes.")
+                raise Full("Every notebook on this server is in use. Your code is saved. Try again in a few minutes."
+                           if hosted() else f"{len(_registry)} cells are already running. Try again when one finishes.")
             closing.append(_registry.pop(min(idle, key=lambda k: _registry[k].used)))
         _opening.add(key)
     try:
@@ -148,7 +157,7 @@ def _open(key, item):
     return kernel, notice
 
 
-def run_cell(key, item, source, timeout=20):
+def run_cell(key, item, source, timeout=20, notebook=None, **request):
     notice = None
     with _guard:
         kernel = _registry.get(key)
@@ -160,12 +169,18 @@ def run_cell(key, item, source, timeout=20):
         kernel.expires.cancel()
     kernel.used = time.monotonic()
     try:
-        result = kernel.execute(source, timeout)
+        if notebook and kernel.notebook != notebook:
+            # A reloaded page or another tab. It must not find variables it did not make.
+            request["fresh"] = True
+        if notebook and request.get("fresh"):
+            kernel.notebook, kernel.number, kernel.id = notebook, 0, uuid.uuid4().hex
+        result = kernel.execute(source, timeout, **request)
     except (OSError, ValueError, RunnerUnavailable) as error:
         with _guard:
             _registry.pop(key, None)
         kernel.close()
-        raise RunnerUnavailable(f"{error} Variables were cleared. Use Run all fresh to rebuild them.") from error
+        lost = " Variables were cleared. Use Run all fresh to rebuild them." if kernel.number or not request.get("script") else ""
+        raise RunnerUnavailable(f"{error}{lost}") from error
     finally:
         kernel.lock.release()
     with _guard:
